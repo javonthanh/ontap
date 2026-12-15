@@ -451,27 +451,18 @@ create policy "Public read write results" on public.player_results for all using
             </div>
 
             <div class="mb-6">
-                <div class="flex items-center justify-between mb-3">
-                    <label class="text-xs font-extrabold uppercase tracking-wider text-amber-400">1. Chọn gói phong cách âm thanh (Preset)</label>
-                    <span class="text-[11px] text-slate-400">Áp dụng đồng bộ cho các hiệu ứng</span>
-                </div>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-amber-400 mb-3">1. Chọn gói phong cách âm thanh (Preset)</label>
                 <div id="soundPresetGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
             </div>
 
             <div class="mb-6">
-                <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-400 mb-3">2. Tùy chỉnh chi tiết từng hiệu ứng</label>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-400 mb-3">2. Tùy chỉnh riêng & Nghe thử từng hiệu ứng</label>
                 <div id="soundIndividualList" class="space-y-2.5"></div>
             </div>
 
-            <div id="ttsSettingsSection" class="mb-6 p-4 sm:p-5 rounded-2xl bg-indigo-950/45 border border-indigo-500/40">
-                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                    <div class="flex items-center gap-2.5">
-                        <span class="text-xl">🎙️</span>
-                        <div>
-                            <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-300">3. Cài đặt Giọng đọc MC & Đọc đáp án</label>
-                            <p class="text-[11px] text-slate-400">Chọn giọng đọc tiếng Việt / quốc tế, tốc độ, cao độ và cách đọc đáp án</p>
-                        </div>
-                    </div>
+            <div id="ttsSettingsSection" class="mb-6 p-4 rounded-2xl bg-indigo-950/35 border border-indigo-500/35">
+                <div class="flex items-center justify-between mb-3">
+                    <label class="text-xs font-extrabold uppercase tracking-wider text-amber-300">3. Cài đặt Giọng đọc MC & Đọc đáp án</label>
                     <label class="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700">
                         <input type="checkbox" id="ttsAutoReadCheckbox" onchange="ttsManager.toggleAutoRead(this.checked)" class="w-4 h-4 rounded accent-amber-400 cursor-pointer">
                         <span class="text-xs font-bold text-white">Tự động đọc</span>
@@ -525,6 +516,13 @@ create policy "Public read write results" on public.player_results for all using
                             <option value="together">Đọc liền mạch sau khi đọc xong câu hỏi</option>
                         </select>
                     </div>
+                    <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="ttsAutoCountdownCheckbox" onchange="ttsManager.toggleAutoCountdown(this.checked)" class="w-4 h-4 rounded accent-emerald-400 cursor-pointer">
+                            <span class="text-xs font-bold text-emerald-300">⏱️ Tự động chạy giây sau khi đọc xong</span>
+                        </label>
+                        <span class="text-[11px] text-slate-400">Đọc "{N} giây suy nghĩ và trả lời! Bắt đầu", chạy giây & đọc "Hết thời gian!" khi hết giờ</span>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -561,6 +559,15 @@ create policy "Public read write results" on public.player_results for all using
             </div>
 
             <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="app.toggleFullscreen()" id="fullscreenHeaderBtn" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-cyan-300 border border-slate-700/80 transition flex items-center gap-1.5 text-xs sm:text-sm font-bold" title="Bật/Tắt chế độ toàn màn hình (F11)">
+                    <svg class="w-4 h-4 fullscreen-icon-enter" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                    </svg>
+                    <svg class="w-4 h-4 fullscreen-icon-exit hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                    </svg>
+                    <span class="hidden md:inline fullscreen-label">Toàn màn hình</span>
+                </button>
                 <button onclick="supabaseManager.openModal()" id="supabaseHeaderBtn" class="hidden px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition items-center gap-1.5 text-xs sm:text-sm font-bold" title="Cấu hình lưu trữ đám mây Supabase (Chỉ Admin)">
                     <span id="supabaseDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
                     <span id="supabaseHeaderLabel" class="hidden lg:inline">Supabase: Offline</span>
@@ -746,8 +753,13 @@ create policy "Public read write results" on public.player_results for all using
                             <input type="text" id="quizTitleInput" placeholder="Ví dụ: Công Nghệ Lớp 3 - Học Kì I" class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white focus:outline-none focus:border-amber-400 font-medium">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Thời gian mỗi câu (giây)</label>
-                            <input type="number" id="quizTimeInput" min="3" max="300" value="20" class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white focus:outline-none focus:border-amber-400 font-bold text-center">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Thời gian mặc định (giây)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="quizTimeInput" min="3" max="300" value="20" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white focus:outline-none focus:border-amber-400 font-bold text-center">
+                                <button type="button" onclick="adminManager.applyDefaultTimeToAll()" class="px-2.5 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/40 text-xs font-bold shrink-0 transition" title="Áp dụng thời gian mặc định này cho tất cả các câu hỏi bên dưới">
+                                    Áp dụng hết
+                                </button>
+                            </div>
                         </div>
                         <div class="sm:col-span-3">
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Mô tả ngắn / Chủ đề (Tùy chọn)</label>
@@ -848,6 +860,28 @@ create policy "Public read write results" on public.player_results for all using
 
                     <div id="questionsEditorContainer" class="space-y-5"></div>
 
+                    <!-- Thanh công cụ chỉnh thời gian hàng loạt cho nhiều câu hỏi -->
+                    <div id="bulkTimeToolbar" class="mt-5 p-3.5 rounded-2xl bg-indigo-950/40 border border-indigo-500/35 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-indigo-200 select-none">
+                                <input type="checkbox" id="selectAllQuestionsCheckbox" onchange="adminManager.toggleSelectAllQuestions(this.checked)" class="w-4 h-4 rounded accent-amber-400 cursor-pointer">
+                                <span>Chọn tất cả</span>
+                            </label>
+                            <span id="selectedQuestionsCountBadge" class="px-2.5 py-0.5 rounded-full bg-slate-900 text-amber-300 font-bold border border-slate-700">Đã chọn: 0 câu</span>
+                            <button type="button" onclick="adminManager.selectQuestionsByType()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">
+                                Chọn theo loại câu...
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-bold text-slate-300">Đặt thời gian cho các câu đã chọn:</span>
+                            <input type="number" id="bulkTimeSecondsInput" min="3" max="300" value="30" class="w-20 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-black text-center text-xs focus:outline-none focus:border-amber-400">
+                            <span class="text-xs text-slate-400">giây</span>
+                            <button type="button" onclick="adminManager.applyBulkTimeToSelected()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow transition">
+                                Áp dụng ngay
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="mt-6 pt-4 border-t border-slate-800 flex flex-wrap justify-between items-center gap-3">
                         <button onclick="adminManager.addEmptyQuestion('single')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">
                             + Thêm câu hỏi
@@ -867,87 +901,99 @@ create policy "Public read write results" on public.player_results for all using
     </section>
 
     <!-- ==================== 3. MÀN HÌNH CHƠI GAME (GAME SHOW MODE) ==================== -->
-    <section id="view-game" class="hidden min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-8 relative overflow-hidden">
+    <section id="view-game" class="hidden min-h-screen flex flex-col justify-between px-3 py-2 sm:px-6 sm:py-3 lg:px-8 lg:py-4 relative overflow-hidden">
         <div class="spotlight fixed inset-0 pointer-events-none"></div>
 
-        <!-- Top Bar trong Game -->
-        <div class="relative z-10 max-w-7xl w-full mx-auto flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <button onclick="gameEngine.confirmExit()" class="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-sm font-semibold transition flex items-center gap-1.5">
+        <!-- Top Bar trong Game (Gọn tối đa để dành diện tích cho câu hỏi & đáp án) -->
+        <div class="relative z-10 max-w-[1600px] w-full mx-auto flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <button onclick="gameEngine.confirmExit()" class="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs sm:text-sm font-semibold transition flex items-center gap-1">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                     </svg>
                     <span>Thoát</span>
                 </button>
                 <div class="hidden sm:block">
-                    <span id="gamePlayerTag" class="text-xs uppercase tracking-wider text-amber-300 font-bold block">Thí sinh: Khách</span>
-                    <span id="gameQuizTitle" class="font-bold text-white text-sm sm:text-base line-clamp-1">Tên bộ câu hỏi</span>
+                    <span id="gamePlayerTag" class="text-[11px] uppercase tracking-wider text-amber-300 font-bold block leading-tight">Thí sinh: Khách</span>
+                    <span id="gameQuizTitle" class="font-bold text-white text-xs sm:text-sm line-clamp-1 leading-tight">Tên bộ câu hỏi</span>
                 </div>
             </div>
 
             <div class="flex items-center gap-2 sm:gap-3">
-                <div class="px-4 sm:px-5 py-2 rounded-full bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border border-amber-400/40 shadow-lg shadow-amber-500/10">
-                    <span class="text-xs sm:text-sm uppercase tracking-widest text-slate-400 font-bold mr-1.5">Câu</span>
-                    <span id="gameQuestionProgress" class="text-base sm:text-2xl font-black text-amber-400">1 / 5</span>
+                <div class="px-3.5 sm:px-5 py-1.5 rounded-full bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border border-amber-400/40 shadow-lg shadow-amber-500/10">
+                    <span class="text-xs uppercase tracking-widest text-slate-400 font-bold mr-1">Câu</span>
+                    <span id="gameQuestionProgress" class="text-base sm:text-xl font-black text-amber-400">1 / 5</span>
                 </div>
-                <div class="px-3.5 sm:px-4 py-2 rounded-full bg-emerald-950/75 border border-emerald-500/40 shadow-lg flex items-center gap-1.5" title="Số câu trả lời đúng / Số câu đã kiểm tra">
-                    <span class="text-emerald-400 text-xs sm:text-sm font-extrabold">✓ Đúng:</span>
-                    <span id="gameScoreProgress" class="text-base sm:text-xl font-black text-white tabular-nums">0 / 0</span>
+                <div class="px-3.5 sm:px-4 py-1.5 rounded-full bg-emerald-950/75 border border-emerald-500/40 shadow-lg flex items-center gap-1.5" title="Số câu trả lời đúng / Số câu đã kiểm tra">
+                    <span class="text-emerald-400 text-xs font-extrabold">✓ Đúng:</span>
+                    <span id="gameScoreProgress" class="text-base sm:text-lg font-black text-white tabular-nums">0 / 0</span>
                 </div>
             </div>
 
-            <div class="flex items-center gap-2">
-                <button onclick="soundManager.openSettingsModal()" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-slate-700/80 transition flex items-center gap-1.5 text-xs sm:text-sm font-bold" title="Đổi gói âm thanh hiệu ứng">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <button onclick="app.toggleFullscreen()" id="fullscreenGameBtn" class="px-3 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 transition flex items-center gap-1.5 text-xs sm:text-sm font-bold shadow-sm" title="Mở rộng / Thu nhỏ Toàn màn hình">
+                    <svg class="w-4 h-4 fullscreen-icon-enter" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                    </svg>
+                    <svg class="w-4 h-4 fullscreen-icon-exit hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                    </svg>
+                    <span class="hidden sm:inline fullscreen-label">Toàn màn hình</span>
+                </button>
+                <button onclick="soundManager.openSettingsModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-slate-700/80 transition flex items-center gap-1.5 text-xs sm:text-sm font-bold" title="Đổi gói âm thanh hiệu ứng">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z" />
                     </svg>
-                    <span class="hidden sm:inline" id="gameSoundThemeBadge">Âm thanh</span>
+                    <span class="hidden md:inline" id="gameSoundThemeBadge">Âm thanh</span>
                 </button>
-                <button id="soundToggleGame" onclick="soundManager.toggleMute()" class="p-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition" title="Bật/Tắt nhanh âm thanh"></button>
+                <button id="soundToggleGame" onclick="soundManager.toggleMute()" class="p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 transition" title="Bật/Tắt nhanh âm thanh"></button>
             </div>
         </div>
 
-        <!-- Khu vực Sân Khấu Chính -->
-        <div id="gameStageContainer" class="relative z-10 max-w-5xl w-full mx-auto my-auto flex flex-col gap-6 sm:gap-8 py-4">
-            <div class="quiz-panel rounded-3xl p-6 sm:p-8 lg:p-10 border-2 border-indigo-500/40 shadow-[0_0_50px_rgba(79,70,229,0.2)] relative">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-800/80">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button id="ttsQuickToggleBtn" onclick="ttsManager.toggleAutoRead()" class="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold flex items-center gap-1.5 transition">
+        <!-- Khu vực Sân Khấu Chính (Chiếm trọn không gian trung tâm cho Câu hỏi và Đáp án) -->
+        <div id="gameStageContainer" class="relative z-10 max-w-[1600px] w-full flex-1 mx-auto flex flex-col justify-center gap-4 sm:gap-6 py-2">
+            <div class="quiz-panel rounded-3xl p-5 sm:p-7 lg:p-9 border-2 border-indigo-500/40 shadow-[0_0_50px_rgba(79,70,229,0.2)] relative">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-800/80">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <button id="ttsQuickToggleBtn" onclick="ttsManager.toggleAutoRead()" class="px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold flex items-center gap-1.5 transition">
                             <span>🎙️ Tự đọc: BẬT</span>
                         </button>
-                        <button id="ttsQuickOptionsBtn" onclick="ttsManager.toggleReadOptions()" class="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold flex items-center gap-1.5 transition">
+                        <button id="ttsQuickOptionsBtn" onclick="ttsManager.toggleReadOptions()" class="px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold flex items-center gap-1.5 transition">
                             <span>🔤 Đọc đáp án: BẬT</span>
                         </button>
-                        <button onclick="soundManager.openSettingsModal(true)" class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-amber-300 text-xs font-bold flex items-center gap-1 transition">
+                        <button id="ttsQuickAutoCountdownBtn" onclick="ttsManager.toggleAutoCountdown()" class="px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold flex items-center gap-1.5 transition" title="Tự động hô bắt đầu và chạy đồng hồ ngay sau khi đọc xong câu hỏi & đáp án">
+                            <span>⏱️ Tự chạy giây: TẮT</span>
+                        </button>
+                        <button onclick="soundManager.openSettingsModal(true)" class="px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-amber-300 text-xs font-bold flex items-center gap-1 transition">
                             <span>⚙️ Giọng đọc</span>
                         </button>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button id="ttsReadNowBtn" onclick="gameEngine.speakCurrentQuestion(true)" class="px-3.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/40 text-xs font-bold flex items-center gap-1.5 transition">
+                        <button id="ttsReadNowBtn" onclick="gameEngine.speakCurrentQuestion(true)" class="px-3 py-1 rounded-xl bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/40 text-xs font-bold flex items-center gap-1.5 transition">
                             <svg id="ttsSpeakingIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
                             </svg>
                             <span id="ttsReadNowLabel">Đọc câu hỏi & đáp án</span>
                         </button>
-                        <button onclick="gameEngine.speakOptionsOnly()" class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-indigo-600/60 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-bold transition">
+                        <button onclick="gameEngine.speakOptionsOnly()" class="px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-indigo-600/60 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-bold transition">
                             🔊 Đọc A-D
                         </button>
                     </div>
                 </div>
 
-                <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex flex-col md:flex-row items-center justify-between gap-5">
                     <div class="flex-1 text-center md:text-left">
-                        <div class="mb-2.5 flex flex-wrap items-center justify-center md:justify-start gap-2">
+                        <div class="mb-2 flex flex-wrap items-center justify-center md:justify-start gap-2">
                             <span id="gameQuestionTypeBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
                                 Trắc nghiệm 1 đáp án
                             </span>
                         </div>
-                        <div id="gameQuestionText" class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-snug tracking-tight">
+                        <div id="gameQuestionText" class="text-2xl sm:text-3xl lg:text-4xl xl:text-[2.65rem] font-extrabold text-white leading-snug tracking-tight">
                             Nội dung câu hỏi sẽ hiển thị tại đây...
                         </div>
                     </div>
 
-                    <div class="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0 flex items-center justify-center">
+                    <div class="relative w-24 h-24 sm:w-28 sm:h-28 lg:w-32 lg:h-32 shrink-0 flex items-center justify-center">
                         <svg class="w-full h-full" viewBox="0 0 120 120">
                             <circle class="text-slate-800" stroke-width="8" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60" />
                             <circle id="timerProgressCircle" class="timer-ring__circle text-emerald-400" stroke-width="8" stroke-dasharray="326.72" stroke-dashoffset="0" stroke-linecap="round" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60" />
@@ -965,7 +1011,7 @@ create policy "Public read write results" on public.player_results for all using
         </div>
 
         <!-- Khu vực Điều khiển ở đáy màn hình -->
-        <div id="gameControlsBar" class="relative z-10 max-w-5xl w-full mx-auto pt-2 pb-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 min-h-[72px]">
+        <div id="gameControlsBar" class="relative z-10 max-w-[1600px] w-full mx-auto pt-1 pb-1 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 min-h-[64px]">
             <div id="dynamicActionButtons" class="flex flex-wrap items-center justify-center gap-3 sm:gap-4"></div>
         </div>
 
@@ -1327,6 +1373,7 @@ create policy "Public read write results" on public.player_results for all using
             settings: {
                 autoRead: true,
                 readOptions: true,
+                autoCountdown: false,
                 optionsMode: 'sync',
                 voiceURI: '',
                 vietnameseOnly: false,
@@ -1383,6 +1430,7 @@ create policy "Public read write results" on public.player_results for all using
             syncSettingsUI() {
                 const autoCb = document.getElementById('ttsAutoReadCheckbox');
                 const readOptCb = document.getElementById('ttsReadOptionsCheckbox');
+                const autoCdCb = document.getElementById('ttsAutoCountdownCheckbox');
                 const optModeSel = document.getElementById('ttsOptionsModeSelect');
                 const viOnlyCb = document.getElementById('ttsVietnameseOnlyCheckbox');
                 const rateSlider = document.getElementById('ttsRateSlider');
@@ -1395,6 +1443,7 @@ create policy "Public read write results" on public.player_results for all using
 
                 if (autoCb) autoCb.checked = !!this.settings.autoRead;
                 if (readOptCb) readOptCb.checked = !!this.settings.readOptions;
+                if (autoCdCb) autoCdCb.checked = !!this.settings.autoCountdown;
                 if (optModeSel) optModeSel.value = this.settings.optionsMode || 'sync';
                 if (viOnlyCb) viOnlyCb.checked = !!this.settings.vietnameseOnly;
                 if (rateSlider) rateSlider.value = this.settings.rate || 1.0;
@@ -1434,6 +1483,14 @@ create policy "Public read write results" on public.player_results for all using
                         ? 'px-3 py-1.5 rounded-xl bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/50 text-indigo-200 text-xs font-bold flex items-center gap-1.5 transition'
                         : 'px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-400 text-xs font-bold flex items-center gap-1.5 transition';
                 }
+
+                const cdBtn = document.getElementById('ttsQuickAutoCountdownBtn');
+                if (cdBtn) {
+                    cdBtn.innerHTML = this.settings.autoCountdown ? '<span>⏱️ Tự chạy giây: BẬT</span>' : '<span>⏱️ Tự chạy giây: TẮT</span>';
+                    cdBtn.className = this.settings.autoCountdown
+                        ? 'px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition shadow-sm'
+                        : 'px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-400 text-xs font-bold flex items-center gap-1.5 transition';
+                }
             },
 
             toggleAutoRead(val) {
@@ -1449,8 +1506,22 @@ create policy "Public read write results" on public.player_results for all using
                 this.syncSettingsUI();
             },
 
+            toggleAutoCountdown(val) {
+                this.settings.autoCountdown = typeof val === 'boolean' ? val : !this.settings.autoCountdown;
+                this.saveSettings();
+                this.syncSettingsUI();
+                if (typeof val !== 'boolean') {
+                    showToast(
+                        this.settings.autoCountdown
+                            ? 'Đã BẬT tự động đọc lệnh bắt đầu và chạy đồng hồ đếm ngược!'
+                            : 'Đã TẮT tự động chạy đồng hồ đếm ngược.',
+                        'info'
+                    );
+                }
+            },
+
             toggleVietnameseOnly(val) {
-                this.settings.vietnameseOnly = !!val;
+                this.settings.vietnameseOnly = typeof val === 'boolean' ? val : !this.settings.vietnameseOnly;
                 this.saveSettings();
                 this.syncSettingsUI();
             },
@@ -1525,6 +1596,8 @@ create policy "Public read write results" on public.player_results for all using
             const validTypes = ['single', 'multiple', 'true_false', 'matching', 'drag_fill', 'essay'];
             const type = validTypes.includes(q.type) ? q.type : 'single';
             const questionText = String(q.question || '');
+            const parsedTime = parseInt(q.timeLimit, 10);
+            const timeLimit = !isNaN(parsedTime) && parsedTime >= 3 && parsedTime <= 300 ? parsedTime : null;
 
             if (type === 'multiple') {
                 const opts = Array.isArray(q.options) ? q.options.slice(0, 4) : ['', '', '', ''];
@@ -1533,14 +1606,15 @@ create policy "Public read write results" on public.player_results for all using
                     ? q.correctIndices.map(Number).filter(n => n >= 0 && n <= 3)
                     : (typeof q.correctIndex === 'number' ? [q.correctIndex] : [0]);
                 if (correctIndices.length === 0) correctIndices = [0];
-                return { type: 'multiple', question: questionText, options: opts, correctIndices: [...new Set(correctIndices)].sort() };
+                return { type: 'multiple', question: questionText, options: opts, correctIndices: [...new Set(correctIndices)].sort(), timeLimit };
             }
 
             if (type === 'true_false') {
                 return {
                     type: 'true_false',
                     question: questionText,
-                    correctBool: typeof q.correctBool === 'boolean' ? q.correctBool : true
+                    correctBool: typeof q.correctBool === 'boolean' ? q.correctBool : true,
+                    timeLimit
                 };
             }
 
@@ -1552,7 +1626,8 @@ create policy "Public read write results" on public.player_results for all using
                 return {
                     type: 'matching',
                     question: questionText,
-                    pairs
+                    pairs,
+                    timeLimit
                 };
             }
 
@@ -1562,7 +1637,7 @@ create policy "Public read write results" on public.player_results for all using
                 const blanks = Array.isArray(q.blanks) ? q.blanks.map(String) : [];
                 while (blanks.length < count) blanks.push('');
                 const distractors = Array.isArray(q.distractors) ? q.distractors.map(String).filter(Boolean) : [];
-                return { type: 'drag_fill', question: questionText, blanks: blanks.slice(0, count), distractors };
+                return { type: 'drag_fill', question: questionText, blanks: blanks.slice(0, count), distractors, timeLimit };
             }
 
             if (type === 'essay') {
@@ -1573,14 +1648,15 @@ create policy "Public read write results" on public.player_results for all using
                     question: questionText,
                     acceptedAnswers: accepted.length > 0 ? accepted : [''],
                     suggestionsPool: pool,
-                    hint: String(q.hint || 'Nhập câu trả lời của bạn...')
+                    hint: String(q.hint || 'Nhập câu trả lời của bạn...'),
+                    timeLimit
                 };
             }
 
             const opts = Array.isArray(q.options) ? q.options.slice(0, 4) : ['', '', '', ''];
             while (opts.length < 4) opts.push('');
             const correctIndex = typeof q.correctIndex === 'number' ? Math.max(0, Math.min(3, q.correctIndex)) : 0;
-            return { type: 'single', question: questionText, options: opts, correctIndex };
+            return { type: 'single', question: questionText, options: opts, correctIndex, timeLimit };
         }
 
         const DEFAULT_QUIZZES = [
@@ -2278,6 +2354,48 @@ create policy "Public read write results" on public.player_results for all using
                 this.renderHome();
                 resultsStore.renderLeaderboard();
                 this.bindGlobalShortcuts();
+                this.bindFullscreenEvents();
+            },
+
+            toggleFullscreen() {
+                const docEl = document.documentElement;
+                const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+                if (!isFs) {
+                    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+                    if (req) {
+                        req.call(docEl).catch(() => {
+                            showToast('Trình duyệt chặn mở toàn màn hình tự động, hãy thử nhấn F11.', 'info');
+                        });
+                    } else {
+                        showToast('Thiết bị không hỗ trợ API toàn màn hình, hãy nhấn F11.', 'info');
+                    }
+                } else {
+                    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+                    if (exit) {
+                        exit.call(document).catch(() => {});
+                    }
+                }
+            },
+
+            updateFullscreenButtonsUI() {
+                const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                document.querySelectorAll('.fullscreen-icon-enter').forEach(el => {
+                    if (isFs) el.classList.add('hidden');
+                    else el.classList.remove('hidden');
+                });
+                document.querySelectorAll('.fullscreen-icon-exit').forEach(el => {
+                    if (isFs) el.classList.remove('hidden');
+                    else el.classList.add('hidden');
+                });
+                document.querySelectorAll('.fullscreen-label').forEach(el => {
+                    el.textContent = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+                });
+            },
+
+            bindFullscreenEvents() {
+                document.addEventListener('fullscreenchange', () => this.updateFullscreenButtonsUI());
+                document.addEventListener('webkitfullscreenchange', () => this.updateFullscreenButtonsUI());
             },
 
             navigate(viewName) {
@@ -2480,6 +2598,7 @@ create policy "Public read write results" on public.player_results for all using
          */
         const adminManager = {
             editingQuiz: null,
+            selectedQuestionIndices: new Set(),
 
             init() {
                 const quizzes = quizStore.getAll();
@@ -2520,6 +2639,7 @@ create policy "Public read write results" on public.player_results for all using
             },
 
             createNewQuizForm() {
+                this.selectedQuestionIndices.clear();
                 this.editingQuiz = {
                     id: 'quiz-' + Date.now(),
                     title: '',
@@ -2527,7 +2647,7 @@ create policy "Public read write results" on public.player_results for all using
                     timeLimit: 20,
                     createdAt: Date.now(),
                     questions: [
-                        { type: 'single', question: '', options: ['', '', '', ''], correctIndex: 0 }
+                        { type: 'single', question: '', options: ['', '', '', ''], correctIndex: 0, timeLimit: null }
                     ]
                 };
                 document.getElementById('editorModeTitle').textContent = 'Tạo bộ câu hỏi mới';
@@ -2539,6 +2659,7 @@ create policy "Public read write results" on public.player_results for all using
             loadQuizForEdit(quizId) {
                 const found = quizStore.getById(quizId);
                 if (!found) return;
+                this.selectedQuestionIndices.clear();
                 this.editingQuiz = JSON.parse(JSON.stringify(found));
                 this.editingQuiz.questions = this.editingQuiz.questions.map(normalizeQuestion);
                 document.getElementById('editorModeTitle').textContent = 'Chỉnh sửa bộ câu hỏi';
@@ -2554,42 +2675,129 @@ create policy "Public read write results" on public.player_results for all using
                 this.renderQuestionsEditor();
             },
 
+            updateBulkSelectionUI() {
+                const total = this.editingQuiz?.questions?.length || 0;
+                const validSelected = [...this.selectedQuestionIndices].filter(i => i >= 0 && i < total);
+                this.selectedQuestionIndices = new Set(validSelected);
+
+                const badge = document.getElementById('selectedQuestionsCountBadge');
+                if (badge) badge.textContent = `Đã chọn: ${this.selectedQuestionIndices.size} câu`;
+
+                const selectAllCb = document.getElementById('selectAllQuestionsCheckbox');
+                if (selectAllCb) {
+                    selectAllCb.checked = total > 0 && this.selectedQuestionIndices.size === total;
+                }
+            },
+
+            toggleQuestionSelect(qIdx, checked) {
+                if (checked) this.selectedQuestionIndices.add(qIdx);
+                else this.selectedQuestionIndices.delete(qIdx);
+                this.updateBulkSelectionUI();
+            },
+
+            toggleSelectAllQuestions(checked) {
+                this.selectedQuestionIndices.clear();
+                if (checked && this.editingQuiz?.questions) {
+                    this.editingQuiz.questions.forEach((_, idx) => this.selectedQuestionIndices.add(idx));
+                }
+                this.renderQuestionsEditor();
+            },
+
+            selectQuestionsByType() {
+                if (!this.editingQuiz?.questions?.length) return;
+                const typesOrder = ['single', 'multiple', 'true_false', 'matching', 'drag_fill', 'essay'];
+                const typeNames = {
+                    single: 'Trắc nghiệm 1 đáp án',
+                    multiple: 'Chọn nhiều đáp án',
+                    true_false: 'Đúng / Sai',
+                    matching: 'Ghép nối',
+                    drag_fill: 'Điền khuyết',
+                    essay: 'Tự luận'
+                };
+                const existingTypes = typesOrder.filter(t => this.editingQuiz.questions.some(q => normalizeQuestion(q).type === t));
+                if (existingTypes.length === 0) return;
+
+                const curAttr = this._cycleTypeCursor ?? -1;
+                const nextIdx = (curAttr + 1) % existingTypes.length;
+                this._cycleTypeCursor = nextIdx;
+                const targetType = existingTypes[nextIdx];
+
+                this.selectedQuestionIndices.clear();
+                this.editingQuiz.questions.forEach((q, idx) => {
+                    if (normalizeQuestion(q).type === targetType) {
+                        this.selectedQuestionIndices.add(idx);
+                    }
+                });
+                this.renderQuestionsEditor();
+                showToast(`Đã chọn tất cả ${this.selectedQuestionIndices.size} câu dạng "${typeNames[targetType]}".`, 'info');
+            },
+
+            updateQuestionTimeLimit(qIdx, val) {
+                const num = parseInt(val, 10);
+                if (isNaN(num) || val === '') {
+                    this.editingQuiz.questions[qIdx].timeLimit = null;
+                } else {
+                    this.editingQuiz.questions[qIdx].timeLimit = Math.max(3, Math.min(300, num));
+                }
+            },
+
+            applyDefaultTimeToAll() {
+                const defaultTime = Math.max(3, Math.min(300, parseInt(document.getElementById('quizTimeInput')?.value, 10) || 20));
+                if (!this.editingQuiz?.questions?.length) return;
+                this.editingQuiz.timeLimit = defaultTime;
+                this.editingQuiz.questions.forEach(q => {
+                    q.timeLimit = null;
+                });
+                this.renderQuestionsEditor();
+                showToast(`Đã đặt lại toàn bộ ${this.editingQuiz.questions.length} câu về thời gian mặc định (${defaultTime}s)!`, 'success');
+            },
+
+            applyBulkTimeToSelected() {
+                if (this.selectedQuestionIndices.size === 0) {
+                    showToast('Vui lòng tích chọn ít nhất 1 câu hỏi để áp dụng thời gian!', 'error');
+                    return;
+                }
+                const secs = Math.max(3, Math.min(300, parseInt(document.getElementById('bulkTimeSecondsInput')?.value, 10) || 20));
+                this.selectedQuestionIndices.forEach(idx => {
+                    if (this.editingQuiz.questions[idx]) {
+                        this.editingQuiz.questions[idx].timeLimit = secs;
+                    }
+                });
+                this.renderQuestionsEditor();
+                showToast(`Đã cập nhật thời gian ${secs} giây cho ${this.selectedQuestionIndices.size} câu hỏi đã chọn!`, 'success');
+            },
+
             renderQuestionsEditor() {
                 const container = document.getElementById('questionsEditorContainer');
                 const countEl = document.getElementById('editingQuestionCount');
                 const summaryEl = document.getElementById('editingTypeSummary');
                 const questions = this.editingQuiz.questions;
+                const defaultQuizTime = Math.max(3, Math.min(300, parseInt(document.getElementById('quizTimeInput')?.value, 10) || this.editingQuiz.timeLimit || 20));
                 countEl.textContent = questions.length;
+                this.updateBulkSelectionUI();
 
                 if (summaryEl) {
                     const counts = { single: 0, multiple: 0, true_false: 0, matching: 0, drag_fill: 0, essay: 0 };
-                    questions.forEach(item => {
-                        const t = normalizeQuestion(item).type;
+                    questions.forEach(rawQ => {
+                        const t = normalizeQuestion(rawQ).type;
                         counts[t] = (counts[t] || 0) + 1;
                     });
-                    const parts = [];
-                    if (counts.single) parts.push(`${counts.single} 1 đáp án`);
-                    if (counts.multiple) parts.push(`${counts.multiple} nhiều đáp án`);
-                    if (counts.true_false) parts.push(`${counts.true_false} đúng/sai`);
-                    if (counts.matching) parts.push(`${counts.matching} ghép nối`);
-                    if (counts.drag_fill) parts.push(`${counts.drag_fill} điền khuyết`);
-                    if (counts.essay) parts.push(`${counts.essay} tự luận`);
-                    summaryEl.textContent = parts.length > 0 ? `Cơ cấu: ${parts.join(' • ')}` : '';
+                    summaryEl.textContent = `1 đáp án: ${counts.single} • Nhiều đáp án: ${counts.multiple} • Đúng/Sai: ${counts.true_false} • Ghép nối: ${counts.matching} • Điền khuyết: ${counts.drag_fill} • Tự luận: ${counts.essay}`;
                 }
 
                 if (questions.length === 0) {
-                    container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-700 rounded-2xl">Chưa có câu hỏi nào. Hãy nhấn các nút "+ Thêm" ở trên hoặc nhập hàng loạt.</div>`;
+                    container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-700 rounded-xl">Chưa có câu hỏi nào. Nhấn các nút <b>+</b> phía trên để thêm câu hỏi.</div>`;
                     return;
                 }
 
                 const labels = ['A', 'B', 'C', 'D'];
                 const typeLabels = {
-                    single: 'Trắc nghiệm 1 đáp án',
-                    multiple: 'Chọn nhiều đáp án',
-                    true_false: 'Trắc nghiệm Đúng / Sai',
-                    matching: 'Ghép nối cột A - B',
-                    drag_fill: 'Điền khuyết kéo thả từ khóa',
-                    essay: 'Tự luận (Có gợi ý tự động)'
+                    single: '🔘 Trắc nghiệm 1 đáp án',
+                    multiple: '☑️ Chọn nhiều đáp án',
+                    true_false: '⚖️ Đúng / Sai',
+                    matching: '🔗 Ghép nối cột A - B',
+                    drag_fill: '🧩 Điền khuyết kéo thả',
+                    essay: '✍️ Tự luận (Gợi ý thông minh)'
                 };
 
                 container.innerHTML = questions.map((rawQ, qIdx) => {
@@ -2597,28 +2805,22 @@ create policy "Public read write results" on public.player_results for all using
                     this.editingQuiz.questions[qIdx] = q;
 
                     let bodyHtml = '';
-
                     if (q.type === 'single' || q.type === 'multiple') {
                         const isMulti = q.type === 'multiple';
                         bodyHtml = `
                             <div>
                                 <input type="text" value="${app.escapeHtml(q.question)}" oninput="adminManager.updateQuestionText(${qIdx}, this.value)" placeholder="Nhập nội dung câu hỏi..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
                             </div>
-                            <div class="text-[11px] text-slate-400">
-                                ${isMulti ? '☑️ Tích chọn <b>tất cả các đáp án đúng</b> (có thể chọn 1, 2, 3 hoặc 4 đáp án):' : '🔘 Chọn <b>1 đáp án đúng</b> duy nhất:'}
-                            </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 ${[0, 1, 2, 3].map(optIdx => {
                                     const isCorrect = isMulti ? q.correctIndices.includes(optIdx) : q.correctIndex === optIdx;
+                                    const selectorControl = isMulti
+                                        ? `<input type="checkbox" ${isCorrect ? 'checked' : ''} onchange="adminManager.toggleMultiCorrectOption(${qIdx}, ${optIdx}, this.checked)" class="w-4 h-4 rounded text-emerald-500 accent-emerald-500 cursor-pointer shrink-0" title="Tích chọn nếu đáp án này đúng">`
+                                        : `<input type="radio" name="correct_q_${qIdx}" ${isCorrect ? 'checked' : ''} onchange="adminManager.updateCorrectOption(${qIdx}, ${optIdx})" class="w-4 h-4 text-emerald-500 accent-emerald-500 cursor-pointer shrink-0" title="Đánh dấu là đáp án đúng">`;
                                     return `
-                                        <div class="flex items-center gap-2.5 p-2 rounded-xl border transition ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/70' : 'bg-slate-950/70 border-slate-800'}">
-                                            <label class="flex items-center gap-2 cursor-pointer shrink-0 pl-1" title="Đánh dấu đáp án đúng">
-                                                ${isMulti
-                                                    ? `<input type="checkbox" ${isCorrect ? 'checked' : ''} onchange="adminManager.toggleMultiCorrectOption(${qIdx}, ${optIdx}, this.checked)" class="w-4 h-4 accent-emerald-500 cursor-pointer">`
-                                                    : `<input type="radio" name="correct_${qIdx}" ${isCorrect ? 'checked' : ''} onchange="adminManager.updateCorrectOption(${qIdx}, ${optIdx})" class="w-4 h-4 accent-emerald-500 cursor-pointer">`
-                                                }
-                                                <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-black ${isCorrect ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${labels[optIdx]}</span>
-                                            </label>
+                                        <div class="flex items-center gap-2.5 p-2.5 rounded-xl border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/60' : 'bg-slate-950/70 border-slate-800'}">
+                                            ${selectorControl}
+                                            <span class="w-7 h-7 rounded-lg bg-slate-800 text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">${labels[optIdx]}</span>
                                             <input type="text" value="${app.escapeHtml(q.options[optIdx] || '')}" oninput="adminManager.updateOptionText(${qIdx}, ${optIdx}, this.value)" placeholder="Đáp án ${labels[optIdx]}..." class="w-full bg-transparent text-sm text-white focus:outline-none">
                                         </div>
                                     `;
@@ -2628,33 +2830,32 @@ create policy "Public read write results" on public.player_results for all using
                     } else if (q.type === 'true_false') {
                         bodyHtml = `
                             <div>
-                                <input type="text" value="${app.escapeHtml(q.question)}" oninput="adminManager.updateQuestionText(${qIdx}, this.value)" placeholder="Nhập mệnh đề để thí sinh đánh giá Đúng hay Sai..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                                <input type="text" value="${app.escapeHtml(q.question)}" oninput="adminManager.updateQuestionText(${qIdx}, this.value)" placeholder="Nhập mệnh đề / câu hỏi Đúng hoặc Sai..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
                             </div>
-                            <div class="flex flex-wrap items-center gap-3 pt-1">
-                                <span class="text-xs font-bold text-slate-400">Đáp án chuẩn của nhận định trên:</span>
-                                <button type="button" onclick="adminManager.updateTrueFalse(${qIdx}, true)" class="px-4 py-2 rounded-xl text-xs font-black border transition ${q.correctBool === true ? 'bg-emerald-500 border-emerald-300 text-slate-950 shadow-lg' : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'}">
-                                    ✓ ĐÚNG (True)
-                                </button>
-                                <button type="button" onclick="adminManager.updateTrueFalse(${qIdx}, false)" class="px-4 py-2 rounded-xl text-xs font-black border transition ${q.correctBool === false ? 'bg-rose-500 border-rose-300 text-white shadow-lg' : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'}">
-                                    ✕ SAI (False)
-                                </button>
+                            <div class="grid grid-cols-2 gap-3">
+                                <label class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition ${q.correctBool === true ? 'bg-emerald-950/50 border-emerald-500 text-emerald-200' : 'bg-slate-950/70 border-slate-800 text-slate-300'}">
+                                    <input type="radio" name="tf_q_${qIdx}" ${q.correctBool === true ? 'checked' : ''} onchange="adminManager.updateTrueFalse(${qIdx}, true)" class="w-4 h-4 accent-emerald-500 cursor-pointer">
+                                    <span class="font-extrabold text-sm">✓ ĐÚNG (True)</span>
+                                </label>
+                                <label class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition ${q.correctBool === false ? 'bg-rose-950/50 border-rose-500 text-rose-200' : 'bg-slate-950/70 border-slate-800 text-slate-300'}">
+                                    <input type="radio" name="tf_q_${qIdx}" ${q.correctBool === false ? 'checked' : ''} onchange="adminManager.updateTrueFalse(${qIdx}, false)" class="w-4 h-4 accent-rose-500 cursor-pointer">
+                                    <span class="font-extrabold text-sm">✕ SAI (False)</span>
+                                </label>
                             </div>
                         `;
                     } else if (q.type === 'matching') {
                         bodyHtml = `
                             <div>
-                                <input type="text" value="${app.escapeHtml(q.question)}" oninput="adminManager.updateQuestionText(${qIdx}, this.value)" placeholder="Nhập yêu cầu ghép nối (ví dụ: Ghép nối bộ phận với công dụng)..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
+                                <input type="text" value="${app.escapeHtml(q.question)}" oninput="adminManager.updateQuestionText(${qIdx}, this.value)" placeholder="Nhập yêu cầu ghép nối cột A với cột B..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:border-amber-400">
                             </div>
-                            <div class="space-y-2.5 p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/35">
+                            <div class="space-y-2.5 p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/40">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-extrabold text-purple-300">🔗 Các cặp vế đúng tương ứng (Hệ thống sẽ tự động xáo trộn cột B khi thi):</span>
-                                    <button type="button" onclick="adminManager.addMatchingPair(${qIdx})" class="px-2.5 py-1 rounded-lg bg-purple-600/40 hover:bg-purple-600 text-purple-100 text-xs font-bold transition">
-                                        + Thêm cặp
-                                    </button>
+                                    <span class="text-xs font-extrabold text-purple-300">Các cặp ghép nối chuẩn (Cột A ↔ Cột B):</span>
+                                    <button type="button" onclick="adminManager.addMatchingPair(${qIdx})" class="px-2.5 py-1 rounded-lg bg-purple-600/40 hover:bg-purple-600 text-purple-100 text-xs font-bold transition">+ Thêm cặp nối</button>
                                 </div>
                                 ${q.pairs.map((p, pIdx) => `
                                     <div class="flex flex-col sm:flex-row items-center gap-2">
-                                        <span class="px-2 py-1 rounded bg-purple-500/20 text-purple-300 text-xs font-black shrink-0">${pIdx + 1}</span>
+                                        <span class="px-2 py-1 rounded bg-purple-500/20 text-purple-300 text-xs font-black shrink-0">#${pIdx + 1}</span>
                                         <input type="text" value="${app.escapeHtml(p.left)}" oninput="adminManager.updateMatchingPair(${qIdx}, ${pIdx}, 'left', this.value)" placeholder="Vế trái (Cột A)..." class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-purple-400">
                                         <span class="text-slate-400 font-bold hidden sm:inline">↔</span>
                                         <input type="text" value="${app.escapeHtml(p.right)}" oninput="adminManager.updateMatchingPair(${qIdx}, ${pIdx}, 'right', this.value)" placeholder="Vế phải tương ứng (Cột B)..." class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sm text-emerald-200 focus:outline-none focus:border-emerald-400">
@@ -2712,13 +2913,21 @@ create policy "Public read write results" on public.player_results for all using
                     }
 
                     return `
-                        <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 relative">
+                        <div class="p-5 rounded-2xl bg-slate-900/90 border ${this.selectedQuestionIndices.has(qIdx) ? 'border-amber-400/70 shadow-lg shadow-amber-500/10' : 'border-slate-800'} space-y-4 relative transition">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-extrabold text-xs">Câu hỏi ${qIdx + 1}</span>
+                                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="Chọn câu hỏi này để chỉnh thời gian hàng loạt">
+                                        <input type="checkbox" ${this.selectedQuestionIndices.has(qIdx) ? 'checked' : ''} onchange="adminManager.toggleQuestionSelect(${qIdx}, this.checked)" class="w-4 h-4 rounded accent-amber-400 cursor-pointer">
+                                        <span class="px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-extrabold text-xs">Câu hỏi ${qIdx + 1}</span>
+                                    </label>
                                     <select onchange="adminManager.changeQuestionType(${qIdx}, this.value)" class="px-3 py-1 rounded-lg bg-slate-950 border border-indigo-500/50 text-indigo-300 font-bold text-xs focus:outline-none focus:border-amber-400">
                                         ${Object.entries(typeLabels).map(([tKey, tLabel]) => `<option value="${tKey}" ${q.type === tKey ? 'selected' : ''}>${tLabel}</option>`).join('')}
                                     </select>
+                                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border ${q.timeLimit ? 'border-emerald-500/60 text-emerald-300' : 'border-slate-700 text-slate-400'}" title="Để trống để dùng thời gian mặc định (${defaultQuizTime}s) hoặc nhập số giây riêng cho câu này">
+                                        <span class="text-[11px] font-bold">⏱️</span>
+                                        <input type="number" min="3" max="300" value="${q.timeLimit !== null && q.timeLimit !== undefined ? q.timeLimit : ''}" placeholder="${defaultQuizTime}" oninput="adminManager.updateQuestionTimeLimit(${qIdx}, this.value)" class="w-12 bg-transparent text-xs font-black text-center text-white focus:outline-none">
+                                        <span class="text-[11px]">giây</span>
+                                    </div>
                                 </div>
                                 <div class="flex items-center gap-1.5">
                                     <button onclick="adminManager.duplicateQuestion(${qIdx})" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600/60 text-slate-300 hover:text-white text-xs font-semibold transition" title="Nhân bản câu hỏi này">Nhân bản</button>
@@ -2736,18 +2945,21 @@ create policy "Public read write results" on public.player_results for all using
             changeQuestionType(qIdx, newType) {
                 const old = this.editingQuiz.questions[qIdx];
                 const baseQuestion = old.question || '';
+                const keepTimeLimit = old.timeLimit || null;
                 if (newType === 'multiple') {
                     this.editingQuiz.questions[qIdx] = {
                         type: 'multiple',
                         question: baseQuestion,
                         options: old.options && old.options.length === 4 ? [...old.options] : ['', '', '', ''],
-                        correctIndices: typeof old.correctIndex === 'number' ? [old.correctIndex] : [0, 1]
+                        correctIndices: typeof old.correctIndex === 'number' ? [old.correctIndex] : [0, 1],
+                        timeLimit: keepTimeLimit
                     };
                 } else if (newType === 'true_false') {
                     this.editingQuiz.questions[qIdx] = {
                         type: 'true_false',
                         question: baseQuestion,
-                        correctBool: true
+                        correctBool: true,
+                        timeLimit: keepTimeLimit
                     };
                 } else if (newType === 'matching') {
                     this.editingQuiz.questions[qIdx] = {
@@ -2757,7 +2969,8 @@ create policy "Public read write results" on public.player_results for all using
                             { left: '', right: '' },
                             { left: '', right: '' },
                             { left: '', right: '' }
-                        ]
+                        ],
+                        timeLimit: keepTimeLimit
                     };
                 } else if (newType === 'drag_fill') {
                     const qText = baseQuestion.includes('___') ? baseQuestion : (baseQuestion ? `${baseQuestion} ___` : 'Điền từ thích hợp vào chỗ trống: ___');
@@ -2766,7 +2979,8 @@ create policy "Public read write results" on public.player_results for all using
                         type: 'drag_fill',
                         question: qText,
                         blanks: matches.map(() => ''),
-                        distractors: []
+                        distractors: [],
+                        timeLimit: keepTimeLimit
                     };
                 } else if (newType === 'essay') {
                     this.editingQuiz.questions[qIdx] = {
@@ -2774,14 +2988,16 @@ create policy "Public read write results" on public.player_results for all using
                         question: baseQuestion,
                         acceptedAnswers: [''],
                         suggestionsPool: [''],
-                        hint: 'Nhập câu trả lời của bạn...'
+                        hint: 'Nhập câu trả lời của bạn...',
+                        timeLimit: keepTimeLimit
                     };
                 } else {
                     this.editingQuiz.questions[qIdx] = {
                         type: 'single',
                         question: baseQuestion,
                         options: old.options && old.options.length === 4 ? [...old.options] : ['', '', '', ''],
-                        correctIndex: Array.isArray(old.correctIndices) && old.correctIndices.length > 0 ? old.correctIndices[0] : 0
+                        correctIndex: Array.isArray(old.correctIndices) && old.correctIndices.length > 0 ? old.correctIndices[0] : 0,
+                        timeLimit: keepTimeLimit
                     };
                 }
                 this.renderQuestionsEditor();
@@ -2884,13 +3100,15 @@ create policy "Public read write results" on public.player_results for all using
                         type: 'multiple',
                         question: '',
                         options: ['', '', '', ''],
-                        correctIndices: [0, 1]
+                        correctIndices: [0, 1],
+                        timeLimit: null
                     });
                 } else if (type === 'true_false') {
                     this.editingQuiz.questions.push({
                         type: 'true_false',
                         question: '',
-                        correctBool: true
+                        correctBool: true,
+                        timeLimit: null
                     });
                 } else if (type === 'matching') {
                     this.editingQuiz.questions.push({
@@ -2900,14 +3118,16 @@ create policy "Public read write results" on public.player_results for all using
                             { left: '', right: '' },
                             { left: '', right: '' },
                             { left: '', right: '' }
-                        ]
+                        ],
+                        timeLimit: null
                     });
                 } else if (type === 'drag_fill') {
                     this.editingQuiz.questions.push({
                         type: 'drag_fill',
                         question: 'Điền từ thích hợp vào chỗ trống: ___',
                         blanks: [''],
-                        distractors: []
+                        distractors: [],
+                        timeLimit: null
                     });
                 } else if (type === 'essay') {
                     this.editingQuiz.questions.push({
@@ -2915,14 +3135,16 @@ create policy "Public read write results" on public.player_results for all using
                         question: '',
                         acceptedAnswers: [''],
                         suggestionsPool: [''],
-                        hint: 'Nhập câu trả lời của bạn...'
+                        hint: 'Nhập câu trả lời của bạn...',
+                        timeLimit: null
                     });
                 } else {
                     this.editingQuiz.questions.push({
                         type: 'single',
                         question: '',
                         options: ['', '', '', ''],
-                        correctIndex: 0
+                        correctIndex: 0,
+                        timeLimit: null
                     });
                 }
                 this.renderQuestionsEditor();
@@ -3194,10 +3416,12 @@ Gợi ý: Hà Nội, Thành phố Hồ Chí Minh, Đà Nẵng`;
                     let dragDistractors = [];
                     let essayAccepted = null;
                     let essaySuggestions = [];
+                    let customTimeLimit = null;
 
                     lines.forEach(line => {
                         const optMatch = line.match(/^([A-Da-d])[\.\)\:\-]\s*(.+)$/);
                         const ansMatch = line.match(/^(?:Đáp\s*án|Dap\s*an|Answer|Ans)[\:\-\s]*(.+)$/i);
+                        const timeMatch = line.match(/^(?:Thời\s*gian|Thoi\s*gian|Time)[\:\-\s]*(\d+)/i);
                         const tfMatch = line.match(/^(?:Đúng\s*sai|Dung\s*sai|True\s*False|TF)[\:\-\s]*(.+)$/i);
                         const matchLine = line.match(/^(?:Ghép\s*nối|Ghep\s*noi|Matching)[\:\-\s]*(.+)$/i);
                         const fillMatch = line.match(/^(?:Điền\s*khuyết|Dien\s*khuyet|Blanks?)[\:\-\s]*(.+)$/i);
@@ -3205,7 +3429,10 @@ Gợi ý: Hà Nội, Thành phố Hồ Chí Minh, Đà Nẵng`;
                         const essayMatch = line.match(/^(?:Tự\s*luận|Tu\s*luan|Essay)[\:\-\s]*(.+)$/i);
                         const suggMatch = line.match(/^(?:Gợi\s*ý|Goi\s*y|Suggestions?)[\:\-\s]*(.+)$/i);
 
-                        if (tfMatch) {
+                        if (timeMatch) {
+                            const sec = parseInt(timeMatch[1], 10);
+                            if (!isNaN(sec) && sec >= 3 && sec <= 300) customTimeLimit = sec;
+                        } else if (tfMatch) {
                             const val = tfMatch[1].trim().toLowerCase();
                             tfBool = ['đúng', 'dung', 'true', 'd', 't', '1'].includes(val);
                         } else if (matchLine) {
@@ -3247,27 +3474,31 @@ Gợi ý: Hà Nội, Thành phố Hồ Chí Minh, Đà Nẵng`;
                         results.push(normalizeQuestion({
                             type: 'true_false',
                             question: questionText,
-                            correctBool: tfBool
+                            correctBool: tfBool,
+                            timeLimit: customTimeLimit
                         }));
                     } else if (matchingPairs && matchingPairs.length >= 2) {
                         results.push(normalizeQuestion({
                             type: 'matching',
                             question: questionText,
-                            pairs: matchingPairs
+                            pairs: matchingPairs,
+                            timeLimit: customTimeLimit
                         }));
                     } else if (dragBlanks && dragBlanks.length > 0 && questionText.includes('___')) {
                         results.push(normalizeQuestion({
                             type: 'drag_fill',
                             question: questionText,
                             blanks: dragBlanks,
-                            distractors: dragDistractors
+                            distractors: dragDistractors,
+                            timeLimit: customTimeLimit
                         }));
                     } else if (essayAccepted && essayAccepted.length > 0) {
                         results.push(normalizeQuestion({
                             type: 'essay',
                             question: questionText,
                             acceptedAnswers: essayAccepted,
-                            suggestionsPool: essaySuggestions.length > 0 ? essaySuggestions : essayAccepted
+                            suggestionsPool: essaySuggestions.length > 0 ? essaySuggestions : essayAccepted,
+                            timeLimit: customTimeLimit
                         }));
                     } else if (opts.every(o => o !== '')) {
                         const sorted = correctIndices.length > 0 ? correctIndices.sort() : [0];
@@ -3276,14 +3507,16 @@ Gợi ý: Hà Nội, Thành phố Hồ Chí Minh, Đà Nẵng`;
                                 type: 'multiple',
                                 question: questionText,
                                 options: opts,
-                                correctIndices: sorted
+                                correctIndices: sorted,
+                                timeLimit: customTimeLimit
                             }));
                         } else {
                             results.push(normalizeQuestion({
                                 type: 'single',
                                 question: questionText,
                                 options: opts,
-                                correctIndex: sorted[0]
+                                correctIndex: sorted[0],
+                                timeLimit: customTimeLimit
                             }));
                         }
                     }
@@ -3414,7 +3647,7 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
             selectedTrueFalse: null,
             matchingState: {
                 shuffledRights: [],
-                selections: [], // selections[leftIdx] = rightIdx (index in shuffledRights) hoặc null
+                selections: [],
                 activeLeftIdx: null
             },
             dragState: {
@@ -3573,30 +3806,99 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                 }
             },
 
-            speakCurrentQuestion(isManual = false) {
-                if (!this.quiz || !this.quiz.questions[this.currentIndex]) return;
+            speakCurrentQuestion(isManual = false, onFinishedCallback = null) {
+                if (!this.quiz || !this.quiz.questions[this.currentIndex]) {
+                    if (typeof onFinishedCallback === 'function') onFinishedCallback();
+                    return;
+                }
                 const q = normalizeQuestion(this.quiz.questions[this.currentIndex]);
                 const labels = ['A', 'B', 'C', 'D'];
+                const qIdxSnapshot = this.currentIndex;
+
+                const typeSpeechLabels = {
+                    single: 'Dạng câu hỏi: Trắc nghiệm một đáp án.',
+                    multiple: 'Dạng câu hỏi: Chọn nhiều đáp án đúng.',
+                    true_false: 'Dạng câu hỏi: Trắc nghiệm Đúng Sai.',
+                    matching: 'Dạng câu hỏi: Ghép nối cột A và cột B.',
+                    drag_fill: 'Dạng câu hỏi: Điền khuyết kéo thả từ khóa.',
+                    essay: 'Dạng câu hỏi: Tự luận.'
+                };
 
                 ttsManager.stop();
+                const typeIntro = typeSpeechLabels[q.type] || 'Dạng câu hỏi: Trắc nghiệm.';
                 const readableQuestion = q.type === 'drag_fill'
                     ? q.question.replace(/___+/g, ' chỗ trống ')
                     : q.question;
                 const qSpeech = `Câu ${this.currentIndex + 1}: ${readableQuestion}`;
 
-                if ((q.type === 'single' || q.type === 'multiple') && (isManual || ttsManager.settings.readOptions)) {
-                    const optsSpeech = q.options
-                        .map((opt, idx) => `Đáp án ${labels[idx]}: ${opt}`)
-                        .join('. ');
-                    ttsManager.speak(qSpeech, {
-                        queue: true,
+                const finishSpeech = () => {
+                    if (this.currentIndex !== qIdxSnapshot) return;
+                    if (typeof onFinishedCallback === 'function') onFinishedCallback();
+                };
+
+                ttsManager.speak(typeIntro, {
+                    queue: false,
+                    onEnd: () => {
+                        const pauseTimer = setTimeout(() => {
+                            if (this.currentIndex !== qIdxSnapshot) return;
+                            if ((q.type === 'single' || q.type === 'multiple') && (isManual || ttsManager.settings.readOptions)) {
+                                const optsSpeech = q.options
+                                    .map((opt, idx) => `Đáp án ${labels[idx]}: ${opt}`)
+                                    .join('. ');
+                                ttsManager.speak(qSpeech, {
+                                    queue: false,
+                                    onEnd: () => {
+                                        if (this.currentIndex !== qIdxSnapshot) return;
+                                        ttsManager.speak(optsSpeech, {
+                                            queue: false,
+                                            onEnd: finishSpeech
+                                        });
+                                    }
+                                });
+                            } else {
+                                ttsManager.speak(qSpeech, {
+                                    queue: false,
+                                    onEnd: finishSpeech
+                                });
+                            }
+                        }, 1000);
+                        this.revealTimeouts.push(pauseTimer);
+                    }
+                });
+            },
+
+            announceAndAutoStartCountdown(qIdxSnapshot) {
+                if (this.currentIndex !== qIdxSnapshot) return;
+                if (this.stage === 'COUNTDOWN' || this.stage === 'TIME_UP' || this.stage === 'ANSWER_SHOWN') return;
+
+                if (this.stage === 'REVEALING') {
+                    this.skipReveal();
+                }
+
+                if (!ttsManager.settings.autoCountdown) {
+                    this.stage = 'READY_TO_START';
+                    this.renderControls();
+                    return;
+                }
+
+                this.stage = 'READY_TO_START';
+                this.renderControls();
+
+                const pauseBeforePrompt = setTimeout(() => {
+                    if (this.currentIndex !== qIdxSnapshot || this.stage !== 'READY_TO_START') return;
+                    if (!ttsManager.settings.autoCountdown) return;
+
+                    const promptText = `${this.totalTime} giây suy nghĩ và trả lời! Bắt đầu!`;
+                    ttsManager.speak(promptText, {
+                        queue: false,
                         onEnd: () => {
-                            ttsManager.speak(optsSpeech, { queue: true });
+                            if (this.currentIndex === qIdxSnapshot && this.stage === 'READY_TO_START') {
+                                this.startCountdown();
+                            }
                         }
                     });
-                } else {
-                    ttsManager.speak(qSpeech, { queue: false });
-                }
+                }, 350);
+                this.revealTimeouts.push(pauseBeforePrompt);
             },
 
             speakOptionsOnly() {
@@ -3659,7 +3961,7 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                 this.quiz.questions[index] = q;
 
                 const total = this.quiz.questions.length;
-                this.totalTime = this.quiz.timeLimit || 20;
+                this.totalTime = (q.timeLimit && q.timeLimit >= 3) ? q.timeLimit : (this.quiz.timeLimit || 20);
                 this.timeLeft = this.totalTime;
 
                 document.getElementById('gameQuestionProgress').textContent = `${index + 1} / ${total}`;
@@ -3688,11 +3990,11 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                     grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5';
                     const labels = ['A', 'B', 'C', 'D'];
                     grid.innerHTML = q.options.map((opt, idx) => `
-                        <div id="answerCard_${idx}" onclick="gameEngine.selectOption(${idx})" class="opacity-0 pointer-events-none select-none quiz-panel rounded-2xl p-4 sm:p-5 border-2 border-slate-700/80 flex items-center gap-4 transition-all duration-300 relative overflow-hidden group hover:border-amber-400/70">
-                            <div id="answerBadge_${idx}" class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-700 text-white font-black text-lg sm:text-xl flex items-center justify-center shrink-0 shadow-md border border-indigo-400/30 transition-colors">
+                        <div id="answerCard_${idx}" onclick="gameEngine.selectOption(${idx})" class="opacity-0 pointer-events-none select-none quiz-panel rounded-2xl p-5 sm:p-6 lg:p-7 border-2 border-slate-700/80 flex items-center gap-4 sm:gap-5 transition-all duration-300 relative overflow-hidden group hover:border-amber-400/70">
+                            <div id="answerBadge_${idx}" class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-700 text-white font-black text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md border border-indigo-400/30 transition-colors">
                                 ${labels[idx]}
                             </div>
-                            <div class="text-base sm:text-xl font-bold text-slate-100 leading-snug flex-1">
+                            <div class="text-lg sm:text-2xl lg:text-[1.6rem] font-bold text-slate-100 leading-snug flex-1">
                                 ${app.escapeHtml(opt)}
                             </div>
                             <div id="answerStatusTag_${idx}" class="hidden shrink-0 px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider"></div>
@@ -3703,11 +4005,18 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
 
                     const useSyncVoice = ttsManager.settings.autoRead && ttsManager.settings.readOptions && ttsManager.settings.optionsMode === 'sync';
                     if (useSyncVoice) {
+                        const typeSpeechLabels = {
+                            single: 'Dạng câu hỏi: Trắc nghiệm một đáp án.',
+                            multiple: 'Dạng câu hỏi: Chọn nhiều đáp án đúng.'
+                        };
+                        const typeIntro = typeSpeechLabels[q.type] || 'Dạng câu hỏi: Trắc nghiệm.';
+
                         const revealOneByOneWithVoice = (idx) => {
                             if (this.currentIndex !== index || this.stage !== 'REVEALING') return;
                             if (idx >= 4) {
                                 this.stage = 'READY_TO_START';
                                 this.renderControls();
+                                this.announceAndAutoStartCountdown(index);
                                 return;
                             }
                             const card = document.getElementById(`answerCard_${idx}`);
@@ -3729,16 +4038,38 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                             this.revealTimeouts.push(t);
                         };
 
-                        ttsManager.speak(`Câu ${index + 1}: ${q.question}`, {
+                        ttsManager.speak(typeIntro, {
                             queue: false,
                             onEnd: () => {
-                                const startOptT = setTimeout(() => revealOneByOneWithVoice(0), 220);
-                                this.revealTimeouts.push(startOptT);
+                                const pauseAfterTypeT = setTimeout(() => {
+                                    if (this.currentIndex !== index || this.stage !== 'REVEALING') return;
+                                    ttsManager.speak(`Câu ${index + 1}: ${q.question}`, {
+                                        queue: false,
+                                        onEnd: () => {
+                                            const startOptT = setTimeout(() => revealOneByOneWithVoice(0), 220);
+                                            this.revealTimeouts.push(startOptT);
+                                        }
+                                    });
+                                }, 1000);
+                                this.revealTimeouts.push(pauseAfterTypeT);
                             }
                         });
                     } else {
+                        let speechDone = !ttsManager.settings.autoRead;
+                        let revealDone = false;
+
+                        const tryTriggerAutoCountdown = () => {
+                            if (this.currentIndex !== index) return;
+                            if (speechDone && revealDone) {
+                                this.announceAndAutoStartCountdown(index);
+                            }
+                        };
+
                         if (ttsManager.settings.autoRead) {
-                            this.speakCurrentQuestion(false);
+                            this.speakCurrentQuestion(false, () => {
+                                speechDone = true;
+                                tryTriggerAutoCountdown();
+                            });
                         }
                         [0, 1, 2, 3].forEach((idx) => {
                             const t = setTimeout(() => {
@@ -3751,6 +4082,8 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                                 if (idx === 3) {
                                     this.stage = 'READY_TO_START';
                                     this.renderControls();
+                                    revealDone = true;
+                                    tryTriggerAutoCountdown();
                                 }
                             }, 450 * (idx + 1));
                             this.revealTimeouts.push(t);
@@ -3782,11 +4115,13 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                         </div>
                     `;
                     soundManager.playAnswerAppear(1);
-                    if (ttsManager.settings.autoRead) {
-                        this.speakCurrentQuestion(false);
-                    }
                     this.stage = 'READY_TO_START';
                     this.renderControls();
+                    if (ttsManager.settings.autoRead) {
+                        this.speakCurrentQuestion(false, () => this.announceAndAutoStartCountdown(index));
+                    } else if (ttsManager.settings.autoCountdown) {
+                        this.announceAndAutoStartCountdown(index);
+                    }
                 } else if (q.type === 'matching') {
                     questionEl.textContent = q.question;
                     const shuffledRights = q.pairs
@@ -3816,11 +4151,13 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                     `;
                     this.renderMatchingBoard(false);
                     soundManager.playAnswerAppear(1);
-                    if (ttsManager.settings.autoRead) {
-                        this.speakCurrentQuestion(false);
-                    }
                     this.stage = 'READY_TO_START';
                     this.renderControls();
+                    if (ttsManager.settings.autoRead) {
+                        this.speakCurrentQuestion(false, () => this.announceAndAutoStartCountdown(index));
+                    } else if (ttsManager.settings.autoCountdown) {
+                        this.announceAndAutoStartCountdown(index);
+                    }
                 } else if (q.type === 'drag_fill') {
                     const allWords = [...q.blanks, ...(q.distractors || [])];
                     const shuffled = allWords
@@ -3852,11 +4189,13 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                     this.renderWordBank();
                     soundManager.playAnswerAppear(1);
 
-                    if (ttsManager.settings.autoRead) {
-                        this.speakCurrentQuestion(false);
-                    }
                     this.stage = 'READY_TO_START';
                     this.renderControls();
+                    if (ttsManager.settings.autoRead) {
+                        this.speakCurrentQuestion(false, () => this.announceAndAutoStartCountdown(index));
+                    } else if (ttsManager.settings.autoCountdown) {
+                        this.announceAndAutoStartCountdown(index);
+                    }
                 } else if (q.type === 'essay') {
                     questionEl.textContent = q.question;
                     grid.className = 'block';
@@ -3886,11 +4225,13 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                     `;
 
                     soundManager.playAnswerAppear(2);
-                    if (ttsManager.settings.autoRead) {
-                        this.speakCurrentQuestion(false);
-                    }
                     this.stage = 'READY_TO_START';
                     this.renderControls();
+                    if (ttsManager.settings.autoRead) {
+                        this.speakCurrentQuestion(false, () => this.announceAndAutoStartCountdown(index));
+                    } else if (ttsManager.settings.autoCountdown) {
+                        this.announceAndAutoStartCountdown(index);
+                    }
                     setTimeout(() => {
                         const inp = document.getElementById('essayAnswerInput');
                         if (inp) inp.focus();
@@ -4099,11 +4440,9 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                     if (targetLeft === -1) targetLeft = 0;
                 }
 
-                // Nếu ô phải này đã được nối với một ô trái khác thì gỡ kết nối cũ
                 this.matchingState.selections = this.matchingState.selections.map(s => (s === rIdx ? null : s));
                 this.matchingState.selections[targetLeft] = rIdx;
 
-                // Tự động chuyển tiêu điểm sang ô trái chưa được nối tiếp theo
                 const nextUnmatched = this.matchingState.selections.findIndex(s => s === null);
                 this.matchingState.activeLeftIdx = nextUnmatched !== -1 ? nextUnmatched : null;
 
@@ -4391,6 +4730,9 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                         this.timeLeft = 0;
                         this.stage = 'TIME_UP';
                         soundManager.playTimeUp();
+                        if (ttsManager.settings.autoRead || ttsManager.settings.autoCountdown) {
+                            ttsManager.speak('Hết thời gian!', { queue: false });
+                        }
                         this.updateTimerVisual(0, this.totalTime, 'timeup');
                         this.renderControls();
                     }
@@ -4561,6 +4903,14 @@ Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
                 if (isCorrect) {
                     soundManager.playCorrectReveal();
                     this.fireConfetti();
+                    if (ttsManager.settings.autoRead) {
+                        const congratsTimer = setTimeout(() => {
+                            if (this.stage === 'ANSWER_SHOWN') {
+                                ttsManager.speak('Chúc mừng bạn đã trả lời đúng!', { queue: false });
+                            }
+                        }, 450);
+                        this.revealTimeouts.push(congratsTimer);
+                    }
                 } else {
                     soundManager.playWrongReveal();
                 }
