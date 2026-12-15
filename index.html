@@ -695,128 +695,23 @@ create policy "Public read write results" on public.player_results for all using
                     <span>🔓 Đã xác thực Quản trị viên</span>
                 </div>
                 <h1 class="text-2xl sm:text-3xl font-black text-white">Quản Trị Bộ Câu Hỏi</h1>
-                <p class="text-slate-400 text-sm mt-1">Tạo mới, nhập hàng loạt từ file/văn bản, cấu hình Supabase hoặc chỉnh sửa từng câu hỏi.</p>
+                <p class="text-slate-400 text-sm mt-1">Tạo mới, nhập hàng loạt từ file/văn bản, xuất file JSON hoặc chỉnh sửa từng câu hỏi.</p>
             </div>
             <div class="flex flex-wrap gap-2">
+                <button onclick="app.navigate('home')" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs sm:text-sm transition">
+                    ← Trang chủ
+                </button>
                 <button onclick="supabaseManager.openModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-500/40 font-bold text-xs sm:text-sm transition flex items-center gap-1.5">
                     <span>⚡</span>
-                    <span>Cấu hình Supabase</span>
+                    <span>Supabase</span>
                 </button>
                 <button onclick="adminAuth.openChangePassModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-semibold text-xs sm:text-sm transition">
                     🔑 Đổi mật khẩu
                 </button>
-                <button onclick="adminManager.createNewQuizForm()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/25 transition">
+                <button onclick="adminManager.createNewQuizForm()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/25 transition">
                     + Bộ câu hỏi mới
                 </button>
                 <button onclick="adminAuth.logout()" class="px-3.5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 font-bold text-xs sm:text-sm transition">
-                    Đăng xuất
-                </button>
-            </div>
-        </div>
-    </header>
-
-    <!-- ==================== 1. MÀN HÌNH TRANG CHỦ ==================== -->
-    <main id="view-home" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <!-- Hero Banner -->
-        <div class="relative rounded-3xl overflow-hidden quiz-panel p-6 sm:p-10 mb-10 border border-indigo-500/30">
-            <div class="absolute -top-24 -right-24 w-72 h-72 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -bottom-24 -left-24 w-72 h-72 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
-            
-            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div class="max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-wider mb-4">
-                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-                        Sẵn sàng trình chiếu sự kiện & lớp học
-                    </div>
-                    <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight mb-3">
-                        Chinh Phục Đỉnh Cao <span class="bg-gradient-to-r from-amber-300 to-orange-500 bg-clip-text text-transparent">Tri Thức</span>
-                    </h1>
-                    <p class="text-slate-300 text-base sm:text-lg leading-relaxed">
-                        Chọn một bộ câu hỏi bên dưới để bắt đầu trình chiếu trò chơi với giọng đọc MC tự động, hiệu ứng xuất hiện đáp án kịch tính, đồng hồ đếm ngược và âm thanh sống động.
-                    </p>
-                </div>
-                <div class="flex flex-wrap gap-3 shrink-0">
-                    <button onclick="app.openCreateQuiz()" class="px-6 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold shadow-xl shadow-indigo-600/30 transition flex items-center gap-2.5 text-base">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                        </svg>
-                        Tạo bộ câu hỏi mới
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Danh sách các bộ câu hỏi -->
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <h2 class="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2.5">
-                <span class="w-2 h-7 rounded-full bg-amber-400 inline-block"></span>
-                Danh sách bộ câu hỏi
-            </h2>
-            <div class="flex items-center gap-2.5">
-                <span id="quizCountBadge" class="text-sm font-medium text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">0 bộ câu hỏi</span>
-                <button id="deleteAllQuizzesBtn" onclick="app.deleteAllQuizzes()" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-rose-950/80 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 transition flex items-center gap-1.5" title="Xóa toàn bộ các bộ câu hỏi">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                    </svg>
-                    <span>Xóa tất cả</span>
-                </button>
-            </div>
-        </div>
-
-        <div id="quizGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-
-        <!-- Bảng Xếp Hạng & Lịch Sử Kết Quả Người Chơi -->
-        <div class="mt-14">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <h2 class="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2.5">
-                    <span class="w-2 h-7 rounded-full bg-emerald-400 inline-block"></span>
-                    Bảng Xếp Hạng & Kết Quả Người Chơi
-                </h2>
-                <div class="flex flex-wrap items-center gap-2">
-                    <select id="leaderboardQuizFilter" onchange="resultsStore.renderLeaderboard()" class="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200 focus:outline-none focus:border-amber-400">
-                        <option value="ALL">Tất cả bộ câu hỏi</option>
-                    </select>
-                    <button onclick="resultsStore.refreshFromCloud()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-bold transition">
-                        ↻ Làm mới
-                    </button>
-                    <button onclick="resultsStore.clearAllResults()" class="px-3.5 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold transition">
-                        Xóa lịch sử
-                    </button>
-                </div>
-            </div>
-
-            <div class="quiz-panel rounded-3xl overflow-hidden border border-slate-800">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400 font-extrabold">
-                                <th class="py-3.5 px-4 text-center w-16">Hạng</th>
-                                <th class="py-3.5 px-4">Người chơi</th>
-                                <th class="py-3.5 px-4">Bộ câu hỏi</th>
-                                <th class="py-3.5 px-4 text-center">Điểm số</th>
-                                <th class="py-3.5 px-4 text-center">Thời gian</th>
-                                <th class="py-3.5 px-4 text-right">Ngày thi</th>
-                            </tr>
-                        </thead>
-                        <tbody id="leaderboardTableBody" class="divide-y divide-slate-800/70 text-sm"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </main>
-
-    <!-- ==================== 2. MÀN HÌNH QUẢN TRỊ (ADMIN) ==================== -->
-    <section id="view-admin" class="hidden max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-black text-white">Quản Trị Bộ Câu Hỏi</h1>
-                <p class="text-slate-400 text-sm mt-1">Tạo mới, nhập hàng loạt từ file/văn bản hoặc chỉnh sửa từng câu hỏi.</p>
-            </div>
-            <div class="flex flex-wrap gap-2.5">
-                <button onclick="app.navigate('home')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">
-                    ← Quay lại Trang chủ
-                </button>
-                    <button onclick="adminAuth.logout()" class="px-3.5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 font-bold text-xs sm:text-sm transition">
                     Đăng xuất
                 </button>
             </div>
@@ -826,7 +721,7 @@ create policy "Public read write results" on public.player_results for all using
             <!-- Cột trái: Danh sách bộ câu hỏi để chọn sửa/xóa -->
             <div class="lg:col-span-4 space-y-4">
                 <div class="quiz-panel rounded-2xl p-5">
-                    <div class="flex items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center justify-between gap-2 mb-3">
                         <h3 class="font-bold text-white text-base">Các bộ câu hỏi đã lưu</h3>
                         <div class="flex items-center gap-2.5">
                             <button onclick="app.deleteAllQuizzes()" class="text-xs text-rose-400 hover:text-rose-300 underline font-semibold" title="Xóa toàn bộ các bộ câu hỏi">
@@ -837,7 +732,10 @@ create policy "Public read write results" on public.player_results for all using
                             </button>
                         </div>
                     </div>
-                    <div id="adminQuizList" class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1"></div>
+                    <button onclick="adminManager.createNewQuizForm()" class="w-full mb-3 py-2.5 px-3 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-dashed border-indigo-400/50 text-indigo-200 font-bold text-xs transition flex items-center justify-center gap-1.5">
+                        <span>+ Tạo bộ câu hỏi mới trống</span>
+                    </button>
+                    <div id="adminQuizList" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
                 </div>
             </div>
 
@@ -845,14 +743,22 @@ create policy "Public read write results" on public.player_results for all using
             <div class="lg:col-span-8 space-y-6">
                 <!-- Thông tin chung bộ câu hỏi -->
                 <div class="quiz-panel rounded-2xl p-6">
-                    <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
                         <h3 id="editorModeTitle" class="text-lg font-extrabold text-amber-400">Chỉnh sửa bộ câu hỏi</h3>
-                        <button onclick="adminManager.saveCurrentQuiz()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/30 transition flex items-center gap-2">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                            </svg>
-                            Lưu bộ câu hỏi
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="adminManager.exportCurrentQuizJson()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 font-bold text-xs sm:text-sm transition" title="Tải về máy file JSON của bộ câu hỏi này">
+                                ↓ Xuất JSON
+                            </button>
+                            <button onclick="adminManager.saveAndPlayQuiz()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/25 transition flex items-center gap-1.5">
+                                <span>▶ Lưu & Chơi thử</span>
+                            </button>
+                            <button onclick="adminManager.saveCurrentQuiz()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 transition flex items-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                </svg>
+                                <span>Lưu bộ câu hỏi</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -863,6 +769,10 @@ create policy "Public read write results" on public.player_results for all using
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Thời gian mỗi câu (giây)</label>
                             <input type="number" id="quizTimeInput" min="3" max="300" value="15" class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-white focus:outline-none focus:border-amber-400 font-bold text-center">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Mô tả ngắn / Chủ đề (Tùy chọn)</label>
+                            <input type="text" id="quizDescInput" placeholder="Ví dụ: Bộ câu hỏi tổng hợp kiến thức lịch sử, địa lý và công nghệ dành cho học sinh..." class="w-full px-4 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-slate-200 focus:outline-none focus:border-amber-400 text-sm">
                         </div>
                     </div>
                 </div>
@@ -899,7 +809,7 @@ create policy "Public read write results" on public.player_results for all using
                     <!-- Tab 1: Dán văn bản -->
                     <div id="importTabPaste" class="space-y-3">
                         <div class="flex items-center justify-between">
-                            <p class="text-xs text-slate-400">Nhập theo định dạng: Câu hỏi, 4 dòng A/B/C/D, dòng <code class="text-amber-300">Đáp án: A</code> (cách nhau bởi dòng trống).</p>
+                            <p class="text-xs text-slate-400">Hỗ trợ cả 4 dạng: Trắc nghiệm 1 đáp án, Nhiều đáp án (<code class="text-amber-300">Đáp án: A, B</code>), Điền khuyết, Tự luận.</p>
                             <button onclick="adminManager.fillSamplePaste()" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold shrink-0 ml-2">
                                 Chèn dữ liệu mẫu
                             </button>
@@ -931,24 +841,43 @@ create policy "Public read write results" on public.player_results for all using
 
                 <!-- Danh sách câu hỏi chi tiết trong bộ đang sửa -->
                 <div class="quiz-panel rounded-2xl p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-base font-extrabold text-white">
-                            Danh sách câu hỏi (<span id="editingQuestionCount" class="text-amber-400">0</span> câu)
-                        </h3>
-                        <button onclick="adminManager.addEmptyQuestion()" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
-                            + Thêm 1 câu thủ công
-                        </button>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-base font-extrabold text-white">
+                                Danh sách câu hỏi (<span id="editingQuestionCount" class="text-amber-400">0</span> câu)
+                            </h3>
+                            <p id="editingTypeSummary" class="text-xs text-slate-400 mt-0.5"></p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button onclick="adminManager.addEmptyQuestion('single')" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+                                + 1 đáp án
+                            </button>
+                            <button onclick="adminManager.addEmptyQuestion('multiple')" class="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-xs font-bold transition">
+                                + Nhiều đáp án
+                            </button>
+                            <button onclick="adminManager.addEmptyQuestion('drag_fill')" class="px-3 py-2 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 text-xs font-bold transition">
+                                + Điền khuyết
+                            </button>
+                            <button onclick="adminManager.addEmptyQuestion('essay')" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition">
+                                + Tự luận
+                            </button>
+                        </div>
                     </div>
 
                     <div id="questionsEditorContainer" class="space-y-5"></div>
 
-                    <div class="mt-6 pt-4 border-t border-slate-800 flex justify-between items-center">
-                        <button onclick="adminManager.addEmptyQuestion()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">
+                    <div class="mt-6 pt-4 border-t border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                        <button onclick="adminManager.addEmptyQuestion('single')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">
                             + Thêm câu hỏi
                         </button>
-                        <button onclick="adminManager.saveCurrentQuiz()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-xl shadow-emerald-600/30 transition">
-                            Lưu & Hoàn tất
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button onclick="adminManager.saveAndPlayQuiz()" class="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/25 transition">
+                                ▶ Lưu & Chơi thử ngay
+                            </button>
+                            <button onclick="adminManager.saveCurrentQuiz()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-xl shadow-emerald-600/30 transition">
+                                Lưu & Hoàn tất
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2506,10 +2435,10 @@ create policy "Public read write results" on public.player_results for all using
                                         ${quiz.timeLimit || 15}s / câu
                                     </span>
                                 </div>
-
-                                <h3 class="text-xl font-extrabold text-white group-hover:text-amber-300 transition mb-4 line-clamp-2">
+                                <h3 class="text-xl font-extrabold text-white group-hover:text-amber-300 transition mb-2 line-clamp-2">
                                     ${this.escapeHtml(quiz.title)}
                                 </h3>
+                                ${quiz.description ? `<p class="text-xs text-slate-400 line-clamp-2 mb-4">${this.escapeHtml(quiz.description)}</p>` : '<div class="mb-3"></div>'}
                             </div>
 
                             <div class="flex items-center gap-2 pt-4 border-t border-slate-800/80">
@@ -2615,6 +2544,7 @@ create policy "Public read write results" on public.player_results for all using
                 this.editingQuiz = {
                     id: 'quiz-' + Date.now(),
                     title: '',
+                    description: '',
                     timeLimit: 15,
                     createdAt: Date.now(),
                     questions: [
@@ -2624,6 +2554,7 @@ create policy "Public read write results" on public.player_results for all using
                 document.getElementById('editorModeTitle').textContent = 'Tạo bộ câu hỏi mới';
                 this.syncFormFromState();
                 this.renderSidebarList();
+                setTimeout(() => document.getElementById('quizTitleInput')?.focus(), 50);
             },
 
             loadQuizForEdit(quizId) {
@@ -2638,6 +2569,8 @@ create policy "Public read write results" on public.player_results for all using
 
             syncFormFromState() {
                 document.getElementById('quizTitleInput').value = this.editingQuiz.title || '';
+                const descInput = document.getElementById('quizDescInput');
+                if (descInput) descInput.value = this.editingQuiz.description || '';
                 document.getElementById('quizTimeInput').value = this.editingQuiz.timeLimit || 15;
                 this.renderQuestionsEditor();
             },
@@ -2645,11 +2578,26 @@ create policy "Public read write results" on public.player_results for all using
             renderQuestionsEditor() {
                 const container = document.getElementById('questionsEditorContainer');
                 const countEl = document.getElementById('editingQuestionCount');
+                const summaryEl = document.getElementById('editingTypeSummary');
                 const questions = this.editingQuiz.questions;
                 countEl.textContent = questions.length;
 
+                if (summaryEl) {
+                    const counts = { single: 0, multiple: 0, drag_fill: 0, essay: 0 };
+                    questions.forEach(item => {
+                        const t = normalizeQuestion(item).type;
+                        counts[t] = (counts[t] || 0) + 1;
+                    });
+                    const parts = [];
+                    if (counts.single) parts.push(`${counts.single} trắc nghiệm 1 đáp án`);
+                    if (counts.multiple) parts.push(`${counts.multiple} nhiều đáp án`);
+                    if (counts.drag_fill) parts.push(`${counts.drag_fill} điền khuyết`);
+                    if (counts.essay) parts.push(`${counts.essay} tự luận`);
+                    summaryEl.textContent = parts.length > 0 ? `Cơ cấu: ${parts.join(' • ')}` : '';
+                }
+
                 if (questions.length === 0) {
-                    container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-700 rounded-2xl">Chưa có câu hỏi nào. Hãy nhấn "+ Thêm 1 câu thủ công" hoặc nhập hàng loạt ở trên.</div>`;
+                    container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-700 rounded-2xl">Chưa có câu hỏi nào. Hãy nhấn các nút "+ Thêm" ở trên hoặc nhập hàng loạt.</div>`;
                     return;
                 }
 
@@ -2752,6 +2700,7 @@ create policy "Public read write results" on public.player_results for all using
                                     </select>
                                 </div>
                                 <div class="flex items-center gap-1.5">
+                                    <button onclick="adminManager.duplicateQuestion(${qIdx})" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600/60 text-slate-300 hover:text-white text-xs font-semibold transition" title="Nhân bản câu hỏi này">Nhân bản</button>
                                     <button onclick="adminManager.moveQuestion(${qIdx}, -1)" ${qIdx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-xs" title="Di chuyển lên">↑</button>
                                     <button onclick="adminManager.moveQuestion(${qIdx}, 1)" ${qIdx === questions.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-xs" title="Di chuyển xuống">↓</button>
                                     <button onclick="adminManager.removeQuestion(${qIdx})" class="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-800 text-rose-300 text-xs font-semibold transition">Xóa câu</button>
@@ -2873,27 +2822,122 @@ create policy "Public read write results" on public.player_results for all using
                 this.editingQuiz.questions[qIdx].suggestionsPool = val.split(',').map(s => s.trim()).filter(Boolean);
             },
 
-            addEmptyQuestion() {
-                this.editingQuiz.questions.push({
-                    type: 'single',
-                    question: '',
-                    options: ['', '', '', ''],
-                    correctIndex: 0
-                });
+            addEmptyQuestion(type = 'single') {
+                if (type === 'multiple') {
+                    this.editingQuiz.questions.push({
+                        type: 'multiple',
+                        question: '',
+                        options: ['', '', '', ''],
+                        correctIndices: [0, 1]
+                    });
+                } else if (type === 'drag_fill') {
+                    this.editingQuiz.questions.push({
+                        type: 'drag_fill',
+                        question: 'Điền từ thích hợp vào chỗ trống: ___',
+                        blanks: [''],
+                        distractors: []
+                    });
+                } else if (type === 'essay') {
+                    this.editingQuiz.questions.push({
+                        type: 'essay',
+                        question: '',
+                        acceptedAnswers: [''],
+                        suggestionsPool: [''],
+                        hint: 'Nhập câu trả lời của bạn...'
+                    });
+                } else {
+                    this.editingQuiz.questions.push({
+                        type: 'single',
+                        question: '',
+                        options: ['', '', '', ''],
+                        correctIndex: 0
+                    });
+                }
                 this.renderQuestionsEditor();
+            },
+
+            duplicateQuestion(qIdx) {
+                const copy = JSON.parse(JSON.stringify(this.editingQuiz.questions[qIdx]));
+                this.editingQuiz.questions.splice(qIdx + 1, 0, copy);
+                this.renderQuestionsEditor();
+                showToast(`Đã nhân bản Câu hỏi ${qIdx + 1}!`, 'info');
             },
 
             removeQuestion(qIdx) {
                 this.editingQuiz.questions.splice(qIdx, 1);
                 this.renderQuestionsEditor();
             },
+            saveCurrentQuiz(silent = false) {
+                const title = document.getElementById('quizTitleInput').value.trim();
+                const description = (document.getElementById('quizDescInput')?.value || '').trim();
+                const timeLimit = parseInt(document.getElementById('quizTimeInput').value, 10) || 15;
 
-            moveQuestion(qIdx, direction) {
-                const target = qIdx + direction;
-                const arr = this.editingQuiz.questions;
-                if (target < 0 || target >= arr.length) return;
-                [arr[qIdx], arr[target]] = [arr[target], arr[qIdx]];
+                if (!title) {
+                    showToast('Vui lòng nhập tên bộ câu hỏi!', 'error');
+                    document.getElementById('quizTitleInput').focus();
+                    return false;
+                }
+
+                const validQuestions = this.editingQuiz.questions.map(normalizeQuestion).filter(q => {
+                    if (!q.question.trim()) return false;
+                    if (q.type === 'single') {
+                        return q.options.every(opt => opt.trim() !== '');
+                    }
+                    if (q.type === 'multiple') {
+                        return q.options.every(opt => opt.trim() !== '') && q.correctIndices.length > 0;
+                    }
+                    if (q.type === 'drag_fill') {
+                        return q.question.includes('___') && q.blanks.length > 0 && q.blanks.every(b => b.trim() !== '');
+                    }
+                    if (q.type === 'essay') {
+                        return q.acceptedAnswers.length > 0 && q.acceptedAnswers.some(a => a.trim() !== '');
+                    }
+                    return false;
+                });
+
+                if (validQuestions.length === 0) {
+                    showToast('Cần ít nhất 1 câu hỏi đầy đủ nội dung và đáp án hợp lệ!', 'error');
+                    return false;
+                }
+
+                if (validQuestions.length < this.editingQuiz.questions.length) {
+                    showToast(`Đã tự động lọc bỏ ${this.editingQuiz.questions.length - validQuestions.length} câu hỏi chưa điền đủ thông tin.`, 'info');
+                }
+
+                this.editingQuiz.title = title;
+                this.editingQuiz.description = description;
+                this.editingQuiz.timeLimit = Math.max(3, Math.min(300, timeLimit));
+                this.editingQuiz.questions = validQuestions;
+
+                quizStore.upsert(this.editingQuiz);
+                this.renderSidebarList();
                 this.renderQuestionsEditor();
+                if (!silent) {
+                    showToast('Đã lưu bộ câu hỏi thành công!', 'success');
+                }
+                return true;
+            },
+
+            saveAndPlayQuiz() {
+                const ok = this.saveCurrentQuiz(true);
+                if (!ok) return;
+                showToast('Đã lưu! Đang mở chế độ chơi thử...', 'success');
+                gameEngine.promptStartQuiz(this.editingQuiz.id);
+            },
+
+            exportCurrentQuizJson() {
+                const title = document.getElementById('quizTitleInput').value.trim() || 'bo_cau_hoi';
+                const description = (document.getElementById('quizDescInput')?.value || '').trim();
+                const timeLimit = parseInt(document.getElementById('quizTimeInput').value, 10) || 15;
+                const exportObj = {
+                    title,
+                    description,
+                    timeLimit,
+                    questions: this.editingQuiz.questions.map(normalizeQuestion)
+                };
+                const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'bo_cau_hoi';
+                this.triggerDownload(JSON.stringify(exportObj, null, 2), `${slug}.json`, 'application/json;charset=utf-8');
+                showToast('Đã xuất file JSON của bộ câu hỏi!', 'success');
             },
 
             saveCurrentQuiz() {
@@ -3194,33 +3238,57 @@ C. Paris
 D. Madrid
 Đáp án: C
 
-Câu 2: Công thức hóa học của nước tinh khiết là gì?
-A. H2O
-B. CO2
-C. O2
-D. NaCl
-Đáp án: A`;
-                this.triggerDownload(sample, 'mau_cau_hoi.txt', 'text/plain;charset=utf-8');
+Câu 2: Những ngôn ngữ nào sau đây dùng để phát triển giao diện Web (Frontend)?
+A. HTML
+B. CSS
+C. JavaScript
+D. MySQL
+Đáp án: A, B, C
+
+Câu 3: Mặt Trời mọc ở hướng ___ và lặn ở hướng ___.
+Điền khuyết: Đông, Tây
+Nhiễu: Nam, Bắc
+
+Câu 4: Đỉnh núi cao nhất Việt Nam nằm ở dãy Hoàng Liên Sơn tên là gì?
+Tự luận: Fansipan, Phan Xi Păng
+Gợi ý: Fansipan, Phan Xi Păng, Pu Ta Leng, Ngọc Linh`;
+                this.triggerDownload(sample, 'mau_4_dang_cau_hoi.txt', 'text/plain;charset=utf-8');
             },
 
             downloadSampleJson() {
                 const sampleObj = {
-                    title: 'Bộ Câu Hỏi Mẫu JSON',
+                    title: 'Bộ Câu Hỏi Mẫu Đầy Đủ 4 Dạng',
+                    description: 'File cấu trúc chuẩn cho Trắc nghiệm 1 đáp án, Nhiều đáp án, Điền khuyết kéo thả và Tự luận',
                     timeLimit: 15,
                     questions: [
                         {
-                            question: 'Trong hệ thập phân, 1 byte bằng bao nhiêu bit?',
+                            type: 'single',
+                            question: 'Trong hệ nhị phân, 1 byte bằng bao nhiêu bit?',
                             options: ['4 bit', '8 bit', '16 bit', '32 bit'],
                             correctIndex: 1
                         },
                         {
+                            type: 'multiple',
+                            question: 'Những thành phố nào sau đây trực thuộc Trung ương của Việt Nam?',
+                            options: ['Hà Nội', 'Đà Nẵng', 'Nha Trang', 'Cần Thơ'],
+                            correctIndices: [0, 1, 3]
+                        },
+                        {
+                            type: 'drag_fill',
+                            question: 'Nước tinh khiết sôi ở ___ độ C và đóng băng ở ___ độ C.',
+                            blanks: ['100', '0'],
+                            distractors: ['37', '50', '212']
+                        },
+                        {
+                            type: 'essay',
                             question: 'Quốc gia nào có diện tích lớn nhất thế giới?',
-                            options: ['Canada', 'Trung Quốc', 'Hoa Kỳ', 'Liên bang Nga'],
-                            correctIndex: 3
+                            acceptedAnswers: ['Nga', 'Liên bang Nga'],
+                            suggestionsPool: ['Nga', 'Liên bang Nga', 'Canada', 'Trung Quốc', 'Hoa Kỳ'],
+                            hint: 'Nhập tên quốc gia...'
                         }
                     ]
                 };
-                this.triggerDownload(JSON.stringify(sampleObj, null, 2), 'mau_cau_hoi.json', 'application/json;charset=utf-8');
+                this.triggerDownload(JSON.stringify(sampleObj, null, 2), 'mau_4_dang_cau_hoi.json', 'application/json;charset=utf-8');
             },
 
             triggerDownload(content, filename, mimeType) {
