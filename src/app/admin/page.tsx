@@ -205,53 +205,61 @@ export default function AdminQuizzesPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản trị bộ câu hỏi</h1>
-          <p className="text-sm text-slate-500">
-            Xem danh sách câu hỏi, kiểm tra/sửa đáp án, đổi dạng câu hỏi hoặc xóa bộ đề.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImportJsonChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100"
-          >
-            ↑ Import JSON
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadSampleJson}
-            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
-          >
-            ↓ Tải file JSON mẫu
-          </button>
-          <button
-            type="button"
-            onClick={createNewQuiz}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
-          >
-            + Tạo bộ đề mới
-          </button>
-          <Link
-            href="/admin/analytics"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
-            Phổ điểm &amp; Theo dõi
-          </Link>
-          <Link href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
-            Trang học sinh
-          </Link>
-          <AdminAccountButtons />
-        </div>
-      </div>
+  <div className="flex items-center gap-3">
+    <Link
+      href="/"
+      title="Về trang chủ"
+      aria-label="Về trang chủ"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-indigo-600"
+    >
+      🏠
+    </Link>
+    <div>
+      <h1 className="text-2xl font-bold text-slate-900">Quản trị bộ câu hỏi</h1>
+      <p className="text-sm text-slate-500">
+        Xem danh sách câu hỏi, kiểm tra/sửa đáp án, đổi dạng câu hỏi hoặc xóa bộ đề.
+      </p>
+    </div>
+  </div>
+
+  <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept=".json,application/json"
+      onChange={handleImportJsonChange}
+      className="hidden"
+    />
+    <button
+      type="button"
+      onClick={() => fileInputRef.current?.click()}
+      className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100"
+    >
+      ↑ Import JSON
+    </button>
+    <button
+      type="button"
+      onClick={handleDownloadSampleJson}
+      className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+    >
+      ↓ Tải file JSON mẫu
+    </button>
+    <button
+      type="button"
+      onClick={createNewQuiz}
+      className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
+    >
+      + Tạo bộ đề mới
+    </button>
+    <Link
+      href="/admin/analytics"
+      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+    >
+      Phổ điểm &amp; Theo dõi
+    </Link>
+    <AdminAccountButtons />
+  </div>
+</div>
 
       {editingQuiz && (
         <QuizEditorPanel

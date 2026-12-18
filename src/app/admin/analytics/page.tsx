@@ -254,26 +254,33 @@ const handleConfirmDeleteAttempt = async () => {
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Phổ điểm &amp; Theo dõi bài làm</h1>
-          <p className="text-sm text-slate-500">
-            Xem phổ điểm, tỉ lệ đúng từng câu và chi tiết bài làm của từng học sinh.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <Link
-            href="/admin"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
-            Quản trị bộ đề
-          </Link>
-          <Link href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
-            Trang học sinh
-          </Link>
-          <AdminAccountButtons />
-        </div>
+  <div className="flex items-center gap-3">
+    <Link
+      href="/"
+      title="Về trang chủ"
+      aria-label="Về trang chủ"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-indigo-600"
+    >
+      🏠
+    </Link>
+    <div>
+      <h1 className="text-2xl font-bold text-slate-900">Phổ điểm &amp; Theo dõi bài làm</h1>
+      <p className="text-sm text-slate-500">
+        Xem phổ điểm, tỉ lệ đúng từng câu và chi tiết bài làm của từng học sinh.
+      </p>
+    </div>
+  </div>
 
-      </div>
+  <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+    <Link
+      href="/admin"
+      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+    >
+      Quản trị bộ đề
+    </Link>
+    <AdminAccountButtons />
+  </div>
+</div>
 
       {/* Bộ lọc */}
       <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
