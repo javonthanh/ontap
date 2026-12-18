@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { AttemptAnswerSummary, QuizRecord } from '@/lib/quiz-types';
 import { calcScore10 } from '@/lib/score-utils';
@@ -28,6 +28,10 @@ interface SavedStudentProfile {
   className: string;
 }
 
+type DragPayload =
+  | { kind: 'drag_fill'; word: string; fromBlankIdx?: number }
+  | { kind: 'matching'; rightValue: string; fromPairIdx?: number };
+
 function formatUserAnswerLabel(q: ShuffledQuizQuestion, answer: unknown): string {
   if (answer === null || answer === undefined) return '(Chưa trả lời)';
   if (q.type === 'single') {
@@ -49,8 +53,7 @@ function formatUserAnswerLabel(q: ShuffledQuizQuestion, answer: unknown): string
   if (q.type === 'matching') {
     const pairs = q.pairs ?? [];
     const mapVal = (answer && typeof answer === 'object' ? answer : {}) as Record<number, string>;
-    const items = pairs.map((p, idx) => `${p.left} → ${mapVal[idx] || '(Trống)'}`);
-    return items.join(' | ');
+    return pairs.map((p, idx) => `${p.left} → ${mapVal[idx] || '(Trống)'}`).join(' | ');
   }
   if (q.type === 'drag_fill') {
     const arr = Array.isArray(answer) ? (answer as string[]) : [];
@@ -158,6 +161,14 @@ export default function QuizPracticePage() {
   const [expandedReview, setExpandedReview] = useState<Record<number, boolean>>({});
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
+  const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [selectedWord, setSelectedWord] = useState<string | null>(null);
+  const [selectedMatchRight, setSelectedMatchRight] = useState<string | null>(null);
+
+  const [essayOpen, setEssayOpen] = useState(false);
+  const [essayActiveIdx, setEssayActiveIdx] = useState(0);
+
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
 
@@ -201,6 +212,12 @@ export default function QuizPracticePage() {
         block: 'nearest',
       });
     }
+    setSelectedWord(null);
+    setSelectedMatchRight(null);
+    setDragPayload(null);
+    setDragOverSlot(null);
+    setEssayOpen(false);
+    setEssayActiveIdx(0);
   }, [currentIndex, started]);
 
   const scrollBadges = (direction: 'left' | 'right') => {
@@ -327,6 +344,102 @@ export default function QuizPracticePage() {
     setSyncMessage('Đã đồng bộ kết quả bài làm lên máy chủ thành công!');
   };
 
+  const totalQuestions = questions.length;
+  const unansweredIndices = questions
+    .map((q, idx) => (isQuestionAnswered(q, answers[idx]) ? -1 : idx))
+    .filter((idx) => idx !== -1);
+  const answeredCount = totalQuestions - unansweredIndices.length;
+
+  const correctTotal = questions.filter((q, idx) => gradeQuestion(q, answers[idx]).isCorrect).length;
+  const activeQ = questions[currentIndex];
+  const activeAnswer = answers[currentIndex];
+  const activeChecked = checked[currentIndex];
+  const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
+
+  // Từ điển gợi ý cho câu tự luận
+  const essayDictionary = useMemo(() => {
+    if (!activeQ || activeQ.type !== 'essay') return [];
+    const pool = [...(activeQ.suggestionsPool ?? []), ...(activeQ.acceptedAnswers ?? [])];
+    const unique = Array.from(new Set(pool.map((s) => s.trim()).filter(Boolean)));
+    const query = (typeof activeAnswer === 'string' ? activeAnswer : '').trim().toLowerCase();
+    if (!query) return unique.slice(0, 8);
+    const starts = unique.filter((w) => w.toLowerCase().startsWith(query));
+    const includes = unique.filter(
+      (w) => !w.toLowerCase().startsWith(query) && w.toLowerCase().includes(query)
+    );
+    return [...starts, ...includes].slice(0, 8);
+  }, [activeQ, activeAnswer]);
+
+  // Kéo thả điền khuyết
+  const placeWordInBlank = (blankIdx: number, word: string, fromBlankIdx?: number) => {
+    if (!activeQ || activeChecked !== undefined) return;
+    const blankCount = (activeQ.blanks ?? []).length;
+    const currentArr = Array.from({ length: blankCount }, (_, i) => {
+      const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
+      return String(arr[i] ?? '');
+    });
+
+    if (fromBlankIdx !== undefined && fromBlankIdx !== blankIdx) {
+      const targetPrev = currentArr[blankIdx];
+      currentArr[blankIdx] = word;
+      currentArr[fromBlankIdx] = targetPrev;
+    } else {
+      currentArr[blankIdx] = word;
+    }
+
+    setAnswers((prev) => ({ ...prev, [currentIndex]: currentArr }));
+    setSelectedWord(null);
+  };
+
+  const clearBlankAt = (blankIdx: number) => {
+    if (!activeQ || activeChecked !== undefined) return;
+    const blankCount = (activeQ.blanks ?? []).length;
+    const currentArr = Array.from({ length: blankCount }, (_, i) => {
+      const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
+      return String(arr[i] ?? '');
+    });
+    currentArr[blankIdx] = '';
+    setAnswers((prev) => ({ ...prev, [currentIndex]: currentArr }));
+  };
+
+  // Kéo thả ghép nối
+  const placeMatchRight = (pairIdx: number, rightValue: string, fromPairIdx?: number) => {
+    if (!activeQ || activeChecked !== undefined) return;
+    const currentMap = {
+      ...((activeAnswer && typeof activeAnswer === 'object' ? activeAnswer : {}) as Record<
+        number,
+        string
+      >),
+    };
+
+    if (fromPairIdx !== undefined && fromPairIdx !== pairIdx) {
+      const prevTarget = currentMap[pairIdx] ?? '';
+      currentMap[pairIdx] = rightValue;
+      if (prevTarget) {
+        currentMap[fromPairIdx] = prevTarget;
+      } else {
+        delete currentMap[fromPairIdx];
+      }
+    } else {
+      currentMap[pairIdx] = rightValue;
+    }
+
+    setAnswers((prev) => ({ ...prev, [currentIndex]: currentMap }));
+    setSelectedMatchRight(null);
+  };
+
+  const clearMatchAt = (pairIdx: number) => {
+    if (!activeQ || activeChecked !== undefined) return;
+    const currentMap = {
+      ...((activeAnswer && typeof activeAnswer === 'object' ? activeAnswer : {}) as Record<
+        number,
+        string
+      >),
+    };
+    delete currentMap[pairIdx];
+    setAnswers((prev) => ({ ...prev, [currentIndex]: currentMap }));
+  };
+
   if (missingLocal) {
     return (
       <main className="mx-auto max-w-md px-4 py-16 text-center">
@@ -367,9 +480,7 @@ export default function QuizPracticePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Mã cá nhân
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Mã cá nhân</label>
               <input
                 type="text"
                 placeholder="HS001"
@@ -380,9 +491,7 @@ export default function QuizPracticePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Tên trường
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Tên trường</label>
               <input
                 type="text"
                 placeholder="TH Lê Văn Tám"
@@ -393,9 +502,7 @@ export default function QuizPracticePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Lớp
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Lớp</label>
               <input
                 type="text"
                 placeholder="3A1"
@@ -431,18 +538,6 @@ export default function QuizPracticePage() {
       </main>
     );
   }
-
-  const totalQuestions = questions.length;
-  const unansweredIndices = questions
-    .map((q, idx) => (isQuestionAnswered(q, answers[idx]) ? -1 : idx))
-    .filter((idx) => idx !== -1);
-  const answeredCount = totalQuestions - unansweredIndices.length;
-
-  const correctTotal = questions.filter((q, idx) => gradeQuestion(q, answers[idx]).isCorrect).length;
-  const activeQ = questions[currentIndex];
-  const activeAnswer = answers[currentIndex];
-  const activeChecked = checked[currentIndex];
-  const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-4 pb-24 pt-2">
@@ -527,7 +622,7 @@ export default function QuizPracticePage() {
         </div>
       </div>
 
-      {/* Màn hình Tổng quan sau khi bấm Hoàn thành */}
+      {/* Tổng quan sau khi hoàn thành */}
       {finished ? (
         <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-center">
@@ -568,7 +663,6 @@ export default function QuizPracticePage() {
             </p>
           )}
 
-          {/* Danh sách câu hỏi: bấm để xem đáp án đã trả lời */}
           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
             {questions.map((q, idx) => {
               const g = gradeQuestion(q, answers[idx]);
@@ -647,6 +741,7 @@ export default function QuizPracticePage() {
 
             <h2 className="text-lg font-bold text-slate-900">{activeQ.question}</h2>
 
+            {/* 1. Single */}
             {activeQ.type === 'single' && (
               <div className="space-y-2.5">
                 {(activeQ.options ?? []).map((opt, idx) => {
@@ -678,6 +773,7 @@ export default function QuizPracticePage() {
               </div>
             )}
 
+            {/* 2. Multiple */}
             {activeQ.type === 'multiple' && (
               <div className="space-y-2.5">
                 {(activeQ.options ?? []).map((opt, idx) => {
@@ -711,6 +807,7 @@ export default function QuizPracticePage() {
               </div>
             )}
 
+            {/* 3. True / False */}
             {activeQ.type === 'true_false' && (
               <div className="grid grid-cols-2 gap-3">
                 {[
@@ -736,96 +833,338 @@ export default function QuizPracticePage() {
               </div>
             )}
 
+            {/* 4. Ghép nối kéo thả trực tiếp */}
             {activeQ.type === 'matching' && (
-              <div className="space-y-2.5">
-                {(activeQ.pairs ?? []).map((pair, pIdx) => {
-                  const mapVal = (activeAnswer && typeof activeAnswer === 'object'
-                    ? activeAnswer
-                    : {}) as Record<number, string>;
-                  return (
-                    <div
-                      key={pIdx}
-                      className="grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-2"
-                    >
-                      <span className="text-sm font-medium">{pair.left}</span>
-                      <select
-                        disabled={activeChecked !== undefined}
-                        value={mapVal[pIdx] ?? ''}
-                        onChange={(e) =>
-                          setAnswers((p) => ({
-                            ...p,
-                            [currentIndex]: { ...mapVal, [pIdx]: e.target.value },
-                          }))
-                        }
-                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      >
-                        <option value="">-- Chọn đáp án --</option>
-                        {(activeQ.shuffledRightOptions ?? []).map((r, rIdx) => (
-                          <option key={rIdx} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+              <div className="space-y-4">
+                <div className="space-y-2.5">
+                  {(activeQ.pairs ?? []).map((pair, pIdx) => {
+                    const mapVal = (activeAnswer && typeof activeAnswer === 'object'
+                      ? activeAnswer
+                      : {}) as Record<number, string>;
+                    const assigned = mapVal[pIdx] ?? '';
+                    const slotKey = `match-${pIdx}`;
+                    const isOver = dragOverSlot === slotKey;
 
-            {activeQ.type === 'drag_fill' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  {(activeQ.blanks ?? []).map((_, bIdx) => {
-                    const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
                     return (
-                      <input
-                        key={bIdx}
-                        disabled={activeChecked !== undefined}
-                        value={arr[bIdx] ?? ''}
-                        placeholder={`Ô trống ${bIdx + 1}`}
-                        onChange={(e) => {
-                          const next = [...arr];
-                          next[bIdx] = e.target.value;
-                          setAnswers((p) => ({ ...p, [currentIndex]: next }));
+                      <div
+                        key={pIdx}
+                        onDragOver={(e) => {
+                          if (activeChecked !== undefined) return;
+                          e.preventDefault();
+                          setDragOverSlot(slotKey);
                         }}
-                        className="min-w-[150px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
+                        onDragLeave={() => {
+                          if (dragOverSlot === slotKey) setDragOverSlot(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setDragOverSlot(null);
+                          if (
+                            dragPayload?.kind === 'matching' &&
+                            dragPayload.rightValue
+                          ) {
+                            placeMatchRight(
+                              pIdx,
+                              dragPayload.rightValue,
+                              dragPayload.fromPairIdx
+                            );
+                          }
+                          setDragPayload(null);
+                        }}
+                        onClick={() => {
+                          if (selectedMatchRight && activeChecked === undefined) {
+                            placeMatchRight(pIdx, selectedMatchRight);
+                          }
+                        }}
+                        className={`grid items-center gap-3 rounded-xl border p-3 transition sm:grid-cols-12 ${
+                          isOver
+                            ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-300'
+                            : selectedMatchRight
+                            ? 'cursor-pointer border-dashed border-indigo-400 bg-indigo-50/30'
+                            : 'border-slate-200 bg-slate-50/40'
+                        }`}
+                      >
+                        <div className="text-sm font-semibold text-slate-800 sm:col-span-5">
+                          {pair.left}
+                        </div>
+                        <div className="text-center text-xs font-bold text-slate-400 sm:col-span-1">
+                          →
+                        </div>
+                        <div className="flex items-center justify-between gap-2 sm:col-span-6">
+                          {assigned ? (
+                            <span
+                              draggable={activeChecked === undefined}
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = 'move';
+                                setDragPayload({
+                                  kind: 'matching',
+                                  rightValue: assigned,
+                                  fromPairIdx: pIdx,
+                                });
+                              }}
+                              onDragEnd={() => {
+                                setDragPayload(null);
+                                setDragOverSlot(null);
+                              }}
+                              className="flex flex-1 cursor-grab items-center justify-between rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-semibold text-indigo-900 shadow-xs active:cursor-grabbing"
+                            >
+                              <span>{assigned}</span>
+                              {activeChecked === undefined && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    clearMatchAt(pIdx);
+                                  }}
+                                  className="ml-2 rounded px-1.5 text-xs text-rose-600 hover:bg-rose-50"
+                                  aria-label="Gỡ ghép nối"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </span>
+                          ) : (
+                            <div className="flex-1 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-center text-xs text-slate-400">
+                              Kéo thẻ đáp án vào đây
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
+
                 {activeChecked === undefined && (
-                  <div className="flex flex-wrap gap-2">
-                    {(activeQ.shuffledWordPool ?? []).map((word, wIdx) => (
-                      <button
-                        key={`${word}-${wIdx}`}
-                        type="button"
-                        onClick={() => {
-                          const arr = Array.isArray(activeAnswer)
-                            ? [...(activeAnswer as string[])]
-                            : Array((activeQ.blanks ?? []).length).fill('');
-                          const emptyIdx = arr.findIndex((s) => !String(s ?? '').trim());
-                          arr[emptyIdx === -1 ? 0 : emptyIdx] = word;
-                          setAnswers((p) => ({ ...p, [currentIndex]: arr }));
-                        }}
-                        className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700"
-                      >
-                        + {word}
-                      </button>
-                    ))}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-semibold text-slate-600">
+                      Kéo thẻ đáp án vào từng vế trái (hoặc chạm chọn thẻ rồi chạm vế trái):
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(activeQ.shuffledRightOptions ?? []).map((rightVal, rIdx) => {
+                        const isSelected = selectedMatchRight === rightVal;
+                        return (
+                          <button
+                            key={`${rightVal}-${rIdx}`}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move';
+                              setDragPayload({ kind: 'matching', rightValue: rightVal });
+                            }}
+                            onDragEnd={() => {
+                              setDragPayload(null);
+                              setDragOverSlot(null);
+                            }}
+                            onClick={() =>
+                              setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
+                            }
+                            className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
+                              isSelected
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-300 bg-white text-slate-800 hover:border-indigo-400'
+                            }`}
+                          >
+                            ⋮⋮ {rightVal}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
+            {/* 5. Điền khuyết / Kéo thả trực tiếp */}
+            {activeQ.type === 'drag_fill' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                  {(activeQ.blanks ?? []).map((_, bIdx) => {
+                    const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
+                    const val = String(arr[bIdx] ?? '');
+                    const slotKey = `blank-${bIdx}`;
+                    const isOver = dragOverSlot === slotKey;
+
+                    return (
+                      <div
+                        key={bIdx}
+                        onDragOver={(e) => {
+                          if (activeChecked !== undefined) return;
+                          e.preventDefault();
+                          setDragOverSlot(slotKey);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSlot === slotKey) setDragOverSlot(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setDragOverSlot(null);
+                          if (dragPayload?.kind === 'drag_fill' && dragPayload.word) {
+                            placeWordInBlank(bIdx, dragPayload.word, dragPayload.fromBlankIdx);
+                          }
+                          setDragPayload(null);
+                        }}
+                        onClick={() => {
+                          if (selectedWord && activeChecked === undefined) {
+                            placeWordInBlank(bIdx, selectedWord);
+                          }
+                        }}
+                        className={`flex min-h-[42px] min-w-[130px] items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-sm transition ${
+                          isOver
+                            ? 'border-indigo-500 bg-indigo-100 ring-2 ring-indigo-300'
+                            : val
+                            ? 'border-indigo-400 bg-white font-semibold text-indigo-900'
+                            : selectedWord
+                            ? 'cursor-pointer border-dashed border-indigo-400 bg-indigo-50/60 text-indigo-600'
+                            : 'border-dashed border-slate-300 bg-white text-slate-400'
+                        }`}
+                      >
+                        {val ? (
+                          <span
+                            draggable={activeChecked === undefined}
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move';
+                              setDragPayload({
+                                kind: 'drag_fill',
+                                word: val,
+                                fromBlankIdx: bIdx,
+                              });
+                            }}
+                            onDragEnd={() => {
+                              setDragPayload(null);
+                              setDragOverSlot(null);
+                            }}
+                            className="cursor-grab active:cursor-grabbing"
+                          >
+                            {val}
+                          </span>
+                        ) : (
+                          <span className="text-xs">Ô {bIdx + 1}</span>
+                        )}
+                        {val && activeChecked === undefined && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              clearBlankAt(bIdx);
+                            }}
+                            className="rounded px-1 text-xs text-rose-600 hover:bg-rose-50"
+                            aria-label="Xóa từ khỏi ô"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {activeChecked === undefined && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-semibold text-slate-600">
+                      Kéo từ vào ô trống (hoặc chạm chọn từ rồi chạm ô trống):
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(activeQ.shuffledWordPool ?? []).map((word, wIdx) => {
+                        const isSelected = selectedWord === word;
+                        return (
+                          <button
+                            key={`${word}-${wIdx}`}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move';
+                              setDragPayload({ kind: 'drag_fill', word });
+                            }}
+                            onDragEnd={() => {
+                              setDragPayload(null);
+                              setDragOverSlot(null);
+                            }}
+                            onClick={() =>
+                              setSelectedWord((cur) => (cur === word ? null : word))
+                            }
+                            className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
+                              isSelected
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-indigo-200 bg-white text-indigo-800 hover:border-indigo-400'
+                            }`}
+                          >
+                            ⋮⋮ {word}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 6. Tự luận có gợi ý kiểu từ điển */}
             {activeQ.type === 'essay' && (
-              <input
-                type="text"
-                disabled={activeChecked !== undefined}
-                value={typeof activeAnswer === 'string' ? activeAnswer : ''}
-                onChange={(e) => setAnswers((p) => ({ ...p, [currentIndex]: e.target.value }))}
-                placeholder={activeQ.hint ?? 'Nhập câu trả lời...'}
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type="text"
+                  disabled={activeChecked !== undefined}
+                  value={typeof activeAnswer === 'string' ? activeAnswer : ''}
+                  onFocus={() => setEssayOpen(true)}
+                  onBlur={() => setTimeout(() => setEssayOpen(false), 150)}
+                  onChange={(e) => {
+                    setAnswers((p) => ({ ...p, [currentIndex]: e.target.value }));
+                    setEssayOpen(true);
+                    setEssayActiveIdx(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!essayOpen || essayDictionary.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setEssayActiveIdx((i) => (i + 1) % essayDictionary.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setEssayActiveIdx(
+                        (i) => (i - 1 + essayDictionary.length) % essayDictionary.length
+                      );
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const picked = essayDictionary[essayActiveIdx];
+                      if (picked) {
+                        setAnswers((p) => ({ ...p, [currentIndex]: picked }));
+                        setEssayOpen(false);
+                      }
+                    } else if (e.key === 'Escape') {
+                      setEssayOpen(false);
+                    }
+                  }}
+                  placeholder={activeQ.hint ?? 'Gõ câu trả lời (có gợi ý từ điển)...'}
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+
+                {essayOpen && activeChecked === undefined && essayDictionary.length > 0 && (
+                  <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                    <li className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Gợi ý từ điển
+                    </li>
+                    {essayDictionary.map((word, idx) => (
+                      <li key={word}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setAnswers((p) => ({ ...p, [currentIndex]: word }));
+                            setEssayOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm ${
+                            idx === essayActiveIdx
+                              ? 'bg-indigo-50 font-semibold text-indigo-800'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{word}</span>
+                          <span className="text-[11px] text-slate-400">Chọn</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
 
             {activeChecked !== undefined && activeGraded && (
