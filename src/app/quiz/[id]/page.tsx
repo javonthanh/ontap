@@ -80,11 +80,23 @@ function gradeQuestion(
   };
 }
 
-function isAnswered(val: unknown): boolean {
+function isQuestionAnswered(q: ShuffledQuizQuestion, val: unknown): boolean {
   if (val === null || val === undefined) return false;
   if (typeof val === 'boolean') return true;
   if (typeof val === 'number') return true;
   if (typeof val === 'string') return val.trim().length > 0;
+  if (q.type === 'matching') {
+    const pairs = q.pairs ?? [];
+    if (!pairs.length) return false;
+    const mapVal = (val && typeof val === 'object' ? val : {}) as Record<number, string>;
+    return pairs.every((_, idx) => String(mapVal[idx] ?? '').trim().length > 0);
+  }
+  if (q.type === 'drag_fill') {
+    const blanks = q.blanks ?? [];
+    if (!blanks.length) return false;
+    const arr = Array.isArray(val) ? val : [];
+    return blanks.every((_, idx) => String(arr[idx] ?? '').trim().length > 0);
+  }
   if (Array.isArray(val)) return val.some((item) => String(item ?? '').trim() !== '');
   if (typeof val === 'object') {
     return Object.values(val).some((v) => String(v ?? '').trim() !== '');
@@ -111,6 +123,7 @@ export default function QuizPracticePage() {
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [finished, setFinished] = useState(false);
+  const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
@@ -151,6 +164,7 @@ export default function QuizPracticePage() {
     setAnswers({});
     setChecked({});
     setFinished(false);
+    setShowConfirmComplete(false);
     setSyncStatus('idle');
     setSyncMessage('');
     setStartMs(Date.now());
@@ -162,10 +176,10 @@ export default function QuizPracticePage() {
       return;
     }
 
+    const normalizedName = studentName.trim();
     const normalizedCode = studentCode.trim().toUpperCase();
     const normalizedSchool = schoolName.trim();
     const normalizedClass = className.trim();
-    const normalizedName = studentName.trim();
 
     setStudentName(normalizedName);
     setStudentCode(normalizedCode);
@@ -197,6 +211,7 @@ export default function QuizPracticePage() {
 
   const handleComplete = () => {
     stopSpeaking();
+    setShowConfirmComplete(false);
     const nextChecked: Record<number, boolean> = { ...checked };
     questions.forEach((q, idx) => {
       if (nextChecked[idx] === undefined) {
@@ -370,6 +385,11 @@ export default function QuizPracticePage() {
   }
 
   const totalQuestions = questions.length;
+  const unansweredIndices = questions
+    .map((q, idx) => (isQuestionAnswered(q, answers[idx]) ? -1 : idx))
+    .filter((idx) => idx !== -1);
+  const answeredCount = totalQuestions - unansweredIndices.length;
+
   const correctTotal = questions.filter((q, idx) => gradeQuestion(q, answers[idx]).isCorrect).length;
   const activeQ = questions[currentIndex];
   const activeAnswer = answers[currentIndex];
@@ -409,7 +429,9 @@ export default function QuizPracticePage() {
       {/* Thanh Tab Badge từng câu hỏi */}
       <div className="rounded-xl border border-slate-200 bg-white p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>Chọn nhanh câu hỏi:</span>
+          <span>
+            Đã trả lời: <strong>{answeredCount}/{totalQuestions}</strong>
+          </span>
           <div className="flex flex-wrap gap-3">
             <span>● Xám: Chưa trả lời</span>
             <span className="text-blue-600">● Xanh dương: Đã trả lời</span>
@@ -418,10 +440,10 @@ export default function QuizPracticePage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {questions.map((_, idx) => {
+          {questions.map((q, idx) => {
             const isCurrent = idx === currentIndex && !finished;
             const checkState = checked[idx];
-            const answered = isAnswered(answers[idx]);
+            const answered = isQuestionAnswered(q, answers[idx]);
 
             let badgeClass = 'bg-slate-200 text-slate-700 border-slate-300';
             if (checkState === true) {
@@ -801,7 +823,10 @@ export default function QuizPracticePage() {
                 )}
                 <button
                   type="button"
-                  onClick={handleComplete}
+                  onClick={() => {
+                    stopSpeaking();
+                    setShowConfirmComplete(true);
+                  }}
                   className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
                 >
                   Hoàn thành
@@ -810,6 +835,71 @@ export default function QuizPracticePage() {
             </div>
           </section>
         )
+      )}
+
+      {/* Modal xác nhận hoàn thành */}
+      {showConfirmComplete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-slate-900">Xác nhận hoàn thành bài làm</h3>
+
+            <div className="mt-3 rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700">
+              Đã trả lời:{' '}
+              <strong className="text-emerald-700">
+                {answeredCount} / {totalQuestions}
+              </strong>{' '}
+              câu hỏi
+            </div>
+
+            {unansweredIndices.length > 0 ? (
+              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5">
+                <p className="text-xs font-bold text-rose-800">
+                  ⚠ Còn {unansweredIndices.length} câu chưa có đáp án:
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {unansweredIndices.map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setShowConfirmComplete(false);
+                        setFinished(false);
+                        setCurrentIndex(idx);
+                      }}
+                      className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                      Câu {idx + 1}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-rose-700">
+                  Bấm vào số câu để quay lại làm tiếp, hoặc bấm <strong>Vẫn hoàn thành</strong> để xem tổng quan.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs font-medium text-emerald-700">
+                ✓ Bạn đã trả lời đầy đủ tất cả câu hỏi.
+              </p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowConfirmComplete(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Quay lại làm tiếp
+              </button>
+              <button
+                type="button"
+                onClick={handleComplete}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+              >
+                {unansweredIndices.length > 0 ? 'Vẫn hoàn thành' : 'Xác nhận hoàn thành'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );
