@@ -1,17 +1,58 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export function AdminAccountButtons() {
   const router = useRouter();
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const [displayName, setDisplayName] = useState('Quản trị viên');
+  const [userEmail, setUserEmail] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+
   const [openChangePw, setOpenChangePw] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      if (!user) return;
+      const email = user.email ?? '';
+      const metaName =
+        (user.user_metadata?.full_name as string | undefined) ||
+        (user.user_metadata?.name as string | undefined) ||
+        '';
+      setUserEmail(email);
+      setDisplayName(metaName.trim() || email.split('@')[0] || 'Quản trị viên');
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [menuOpen]);
 
   const closeModal = () => {
     if (submitting) return;
@@ -53,6 +94,7 @@ export function AdminAccountButtons() {
   };
 
   const handleLogout = async () => {
+    setMenuOpen(false);
     if (!confirm('Bạn muốn đăng xuất khỏi trang quản trị?')) return;
     setLoggingOut(true);
     await supabase.auth.signOut();
@@ -60,27 +102,66 @@ export function AdminAccountButtons() {
     router.replace('/admin/login');
   };
 
+  const initial = (displayName.trim()[0] || 'A').toUpperCase();
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          setMessage(null);
-          setOpenChangePw(true);
-        }}
-        className="rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-900 hover:bg-violet-100"
-      >
-        🔑 Đổi mật khẩu
-      </button>
+      <div ref={menuRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50"
+        >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-extrabold text-white">
+            {initial}
+          </span>
+          <span className="max-w-[140px] truncate">{displayName}</span>
+          <span className="text-[10px] text-slate-500">{menuOpen ? '▲' : '▼'}</span>
+        </button>
 
-      <button
-        type="button"
-        disabled={loggingOut}
-        onClick={handleLogout}
-        className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
-      >
-        {loggingOut ? 'Đang thoát...' : '🚪 Đăng xuất'}
-      </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+          >
+            <div className="border-b border-slate-100 bg-slate-50 px-3.5 py-2.5">
+              <div className="truncate text-xs font-extrabold text-slate-900">{displayName}</div>
+              {userEmail && (
+                <div className="truncate text-[11px] text-slate-500">{userEmail}</div>
+              )}
+            </div>
+
+            <div className="p-1.5">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setMessage(null);
+                  setOpenChangePw(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-violet-50 hover:text-violet-900"
+              >
+                <span>🔑</span>
+                <span>Đổi mật khẩu</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                disabled={loggingOut}
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+              >
+                <span>🚪</span>
+                <span>{loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {openChangePw && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
