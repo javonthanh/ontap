@@ -20,6 +20,9 @@ import {
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 const PROFILE_STORAGE_KEY = 'study_app_student_profile_v1';
+const THEME_STORAGE_KEY = 'study_app_theme_mode_v1';
+
+type ThemeMode = 'day' | 'night';
 
 interface SavedStudentProfile {
   studentName: string;
@@ -139,28 +142,29 @@ function isQuestionAnswered(q: ShuffledQuizQuestion, val: unknown): boolean {
   return false;
 }
 
-/** Hiển thị văn bản có tô màu từ đang đọc theo vị trí ký tự */
 function renderHighlightedText(
   text: string,
-  range: { start: number; end: number } | null
+  range: { start: number; end: number } | null,
+  isNight: boolean
 ) {
   if (!range || range.start >= text.length || range.end <= 0) {
     return text;
   }
   const start = Math.max(0, range.start);
   const end = Math.min(text.length, range.end);
+  const markClass = isNight
+    ? 'rounded bg-amber-400 px-1 text-slate-950 shadow-xs transition-colors duration-100'
+    : 'rounded bg-amber-300 px-1 text-slate-950 shadow-xs transition-colors duration-100';
+
   return (
     <>
       {text.slice(0, start)}
-      <mark className="rounded bg-amber-300 px-0.5 text-slate-950 transition-colors duration-100">
-        {text.slice(start, end)}
-      </mark>
+      <mark className={markClass}>{text.slice(start, end)}</mark>
       {text.slice(end)}
     </>
   );
 }
 
-/** Loại bỏ đúng số lần xuất hiện của các mục đã sử dụng khỏi kho */
 function getRemainingPool(pool: string[], used: string[]): string[] {
   const counts = new Map<string, number>();
   for (const u of used) {
@@ -184,6 +188,9 @@ export default function QuizPracticePage() {
   const [localQuiz, setLocalQuiz] = useState<QuizRecord | null>(null);
   const [missingLocal, setMissingLocal] = useState(false);
 
+  const [themeMode, setThemeMode] = useState<ThemeMode>('day');
+  const isNight = themeMode === 'night';
+
   const [studentName, setStudentName] = useState('');
   const [studentCode, setStudentCode] = useState('');
   const [schoolName, setSchoolName] = useState('');
@@ -202,7 +209,6 @@ export default function QuizPracticePage() {
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const [autoReadEnabled, setAutoReadEnabled] = useState(false);
-  /** Vùng ký tự đang đọc trên câu hỏi (q.question) */
   const [spokenRange, setSpokenRange] = useState<{ start: number; end: number } | null>(null);
 
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
@@ -225,6 +231,11 @@ export default function QuizPracticePage() {
     if (!id) return;
 
     try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === 'night' || savedTheme === 'day') {
+        setThemeMode(savedTheme);
+      }
+
       const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile) as Partial<SavedStudentProfile>;
@@ -234,7 +245,7 @@ export default function QuizPracticePage() {
         if (parsed.className) setClassName(parsed.className);
       }
     } catch {
-      // Bỏ qua lỗi đọc hồ sơ cũ
+      // Bỏ qua lỗi đọc localStorage
     }
 
     const found = getLocalQuizById(id);
@@ -248,6 +259,18 @@ export default function QuizPracticePage() {
 
     return () => stopSpeaking();
   }, [id]);
+
+  const toggleThemeMode = () => {
+    setThemeMode((prev) => {
+      const next: ThemeMode = prev === 'day' ? 'night' : 'day';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Bỏ qua lỗi ghi localStorage
+      }
+      return next;
+    });
+  };
 
   const stopAllSpeech = () => {
     stopSpeaking();
@@ -465,7 +488,6 @@ export default function QuizPracticePage() {
   const activeChecked = checked[currentIndex];
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
 
-  // Các đáp án còn lại trong kho (đáp án đã kéo lên sẽ không còn dưới kho)
   const availableMatchRights = useMemo(() => {
     if (!activeQ || activeQ.type !== 'matching') return [];
     const pool = activeQ.shuffledRightOptions ?? [];
@@ -564,880 +586,1067 @@ export default function QuizPracticePage() {
     setAnswers((prev) => ({ ...prev, [currentIndex]: currentMap }));
   };
 
+  // Bảng màu tương phản cao, sinh động cho học sinh tiểu học
+  const shellBg = isNight
+    ? 'min-h-screen bg-[#0B132B] text-slate-50'
+    : 'min-h-screen bg-[#FFFBEB] text-slate-900';
+
+  const cardSurface = isNight
+    ? 'rounded-2xl border border-indigo-400/35 bg-[#132043] text-slate-50 shadow-lg'
+    : 'rounded-2xl border-2 border-sky-200 bg-white text-slate-900 shadow-sm';
+
+  const navBtnBase = isNight
+    ? 'rounded-xl border border-indigo-400/40 bg-[#1C2E5C] px-3 py-1.5 text-xs font-bold text-slate-100 hover:bg-[#253B73]'
+    : 'rounded-xl border-2 border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-50';
+
+  const inputClass = isNight
+    ? 'w-full rounded-xl border border-indigo-400/40 bg-[#0B132B] px-3.5 py-2.5 text-sm text-slate-50 placeholder:text-slate-400 focus:border-amber-400 focus:outline-none'
+    : 'w-full rounded-xl border-2 border-sky-200 bg-amber-50/40 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none';
+
+  const poolBoxClass = isNight
+    ? 'rounded-xl border border-indigo-400/35 bg-[#0F1A38] p-3.5'
+    : 'rounded-xl border-2 border-amber-200 bg-amber-50/70 p-3.5';
+
   if (missingLocal) {
     return (
-      <main className="mx-auto max-w-md px-4 py-16 text-center">
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
-          <h1 className="text-lg font-bold text-amber-900">Chưa có dữ liệu bộ đề trên máy</h1>
-          <Link
-            href="/"
-            className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"
+      <div className={shellBg}>
+        <main className="mx-auto max-w-md px-4 py-16 text-center">
+          <div
+            className={`rounded-2xl border-2 p-6 ${
+              isNight
+                ? 'border-amber-400/50 bg-[#132043] text-amber-200'
+                : 'border-amber-300 bg-amber-50 text-amber-950'
+            }`}
           >
-            Về trang chủ
-          </Link>
-        </div>
-      </main>
+            <h1 className="text-lg font-bold">Chưa có dữ liệu bộ đề trên máy</h1>
+            <Link
+              href="/"
+              className="mt-4 inline-block rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-sky-500"
+            >
+              Về trang chủ
+            </Link>
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (!localQuiz) {
-    return <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Đang nạp...</main>;
+    return (
+      <div className={shellBg}>
+        <main className="mx-auto max-w-3xl p-8 text-sm font-medium">Đang nạp...</main>
+      </div>
+    );
   }
 
   if (!started) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">{localQuiz.title}</h1>
-          <div className="mt-5 space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Họ và tên *
+      <div className={shellBg}>
+        <main className="mx-auto max-w-md px-4 py-10">
+          <div className={cardSurface + ' p-6'}>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                  isNight ? 'bg-amber-400/20 text-amber-300' : 'bg-sky-100 text-sky-800'
+                }`}
+              >
+                ✨ Góc luyện tập
+              </span>
+              <button
+                type="button"
+                onClick={toggleThemeMode}
+                className={navBtnBase}
+              >
+                {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
+              </button>
+            </div>
+
+            <h1 className="text-xl font-extrabold">{localQuiz.title}</h1>
+            <div className="mt-5 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold">Họ và tên *</label>
+                <input
+                  type="text"
+                  placeholder="Nguyễn Văn An"
+                  value={studentName}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">Mã cá nhân</label>
+                <input
+                  type="text"
+                  placeholder="HS001"
+                  value={studentCode}
+                  onChange={(e) => setStudentCode(e.target.value.toUpperCase())}
+                  className={inputClass + ' uppercase'}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">Tên trường</label>
+                <input
+                  type="text"
+                  placeholder="TH Lê Văn Tám"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">Lớp</label>
+                <input
+                  type="text"
+                  placeholder="3A1"
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 pt-1 text-xs font-semibold">
+                <input
+                  type="checkbox"
+                  checked={rememberProfile}
+                  onChange={(e) => setRememberProfile(e.target.checked)}
+                  className="h-4 w-4 rounded accent-sky-600"
+                />
+                <span>Nhớ thông tin</span>
               </label>
-              <input
-                type="text"
-                placeholder="Nguyễn Văn An"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
+
+              <button
+                type="button"
+                onClick={handleStart}
+                className="mt-2 w-full rounded-xl bg-sky-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-sky-500"
+              >
+                🚀 Bắt đầu luyện tập
+              </button>
+
+              <Link
+                href="/"
+                className={`block text-center text-xs font-semibold hover:underline ${
+                  isNight ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
+                ← Trang chủ
+              </Link>
             </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Mã cá nhân</label>
-              <input
-                type="text"
-                placeholder="HS001"
-                value={studentCode}
-                onChange={(e) => setStudentCode(e.target.value.toUpperCase())}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm uppercase"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Tên trường</label>
-              <input
-                type="text"
-                placeholder="TH Lê Văn Tám"
-                value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Lớp</label>
-              <input
-                type="text"
-                placeholder="3A1"
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 pt-1 text-xs text-slate-600">
-              <input
-                type="checkbox"
-                checked={rememberProfile}
-                onChange={(e) => setRememberProfile(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300"
-              />
-              <span>Nhớ thông tin</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={handleStart}
-              className="mt-2 w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
-            >
-              Bắt đầu luyện tập
-            </button>
-
-            <Link href="/" className="block text-center text-xs text-slate-500 hover:underline">
-              ← Trang chủ
-            </Link>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 px-4 pb-24 pt-2">
-      {/* Menu điều hướng dùng chung */}
-      <nav className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-2">
-        <Link
-          href="/"
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+    <div className={shellBg}>
+      <main className="mx-auto max-w-4xl space-y-4 px-4 pb-24 pt-2">
+        {/* Menu điều hướng dùng chung */}
+        <nav
+          className={`flex flex-wrap items-center justify-between gap-2 border-b py-2.5 ${
+            isNight ? 'border-indigo-400/30' : 'border-amber-200'
+          }`}
         >
-          ← Trang chủ
-        </Link>
+          <Link href="/" className={navBtnBase}>
+            ← Trang chủ
+          </Link>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleToggleAutoRead}
-            aria-pressed={autoReadEnabled}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-              autoReadEnabled
-                ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-500'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {autoReadEnabled ? '🔊 Tự đọc: Bật' : '🔇 Tự đọc: Tắt'}
-          </button>
-
-          <button
-            type="button"
-            onClick={resetAndShuffle}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            ↻ Làm lại bài
-          </button>
-        </div>
-      </nav>
-
-      {/* Thanh Badge cố định khi cuộn trang + 2 nút trượt trái/phải */}
-      <div className="sticky top-0 z-30 rounded-xl border border-slate-200 bg-white/95 p-2.5 shadow-sm backdrop-blur">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => scrollBadges('left')}
-            aria-label="Trượt sang trái"
-            className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-base font-bold text-slate-700 hover:bg-slate-100 active:scale-95 sm:hidden"
-          >
-            ‹
-          </button>
-
-          <div
-            ref={badgeTrackRef}
-            className="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth sm:flex-wrap sm:overflow-visible sm:pb-0"
-          >
-            {questions.map((q, idx) => {
-              const isCurrent = idx === currentIndex && !finished;
-              const checkState = checked[idx];
-              const answered = isQuestionAnswered(q, answers[idx]);
-
-              let badgeClass = 'bg-slate-200 text-slate-700 border-slate-300';
-              if (checkState === true) {
-                badgeClass = 'bg-emerald-500 text-white border-emerald-600';
-              } else if (checkState === false) {
-                badgeClass = 'bg-rose-500 text-white border-rose-600';
-              } else if (answered) {
-                badgeClass = 'bg-blue-500 text-white border-blue-600';
-              }
-
-              return (
-                <button
-                  key={idx}
-                  ref={(el) => {
-                    badgeRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  onClick={() => {
-                    stopAllSpeech();
-                    setFinished(false);
-                    setCurrentIndex(idx);
-                  }}
-                  className={`flex h-9 min-w-[2.6rem] shrink-0 snap-center items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition sm:min-w-[2.4rem] sm:shrink ${badgeClass} ${
-                    isCurrent ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
-                  }`}
-                >
-                  {idx + 1}
-                  {checkState === false && <span className="ml-0.5">✕</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => scrollBadges('right')}
-            aria-label="Trượt sang phải"
-            className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-base font-bold text-slate-700 hover:bg-slate-100 active:scale-95 sm:hidden"
-          >
-            ›
-          </button>
-        </div>
-      </div>
-
-      {/* Tổng quan sau khi hoàn thành */}
-      {finished ? (
-        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="text-center">
-            <h2 className="text-xl font-bold text-slate-900">
-              {correctTotal}/{totalQuestions} câu đúng ({calcScore10(correctTotal, totalQuestions)} điểm)
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={syncStatus === 'syncing' || syncStatus === 'synced'}
-              onClick={handleSyncToServer}
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+              onClick={toggleThemeMode}
+              aria-pressed={isNight}
+              className={navBtnBase}
             >
-              {syncStatus === 'syncing'
-                ? 'Đang đồng bộ...'
-                : syncStatus === 'synced'
-                ? '✓ Đã đồng bộ về máy chủ'
-                : '↑ Đồng bộ về máy chủ'}
+              {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
             </button>
+
             <button
               type="button"
-              onClick={resetAndShuffle}
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500"
+              onClick={handleToggleAutoRead}
+              aria-pressed={autoReadEnabled}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                autoReadEnabled
+                  ? 'border-amber-400 bg-amber-400 text-slate-950 hover:bg-amber-300'
+                  : navBtnBase
+              }`}
             >
+              {autoReadEnabled ? '🔊 Tự đọc: Bật' : '🔇 Tự đọc: Tắt'}
+            </button>
+
+            <button type="button" onClick={resetAndShuffle} className={navBtnBase}>
               ↻ Làm lại bài
             </button>
           </div>
+        </nav>
 
-          {syncMessage && (
-            <p
-              className={`text-center text-xs font-semibold ${
-                syncStatus === 'synced' ? 'text-emerald-600' : 'text-rose-600'
+        {/* Thanh Badge cố định khi cuộn trang + 2 nút trượt trái/phải */}
+        <div
+          className={`sticky top-0 z-30 rounded-2xl border p-2.5 shadow-sm backdrop-blur ${
+            isNight
+              ? 'border-indigo-400/35 bg-[#132043]/95'
+              : 'border-sky-200 bg-white/95'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => scrollBadges('left')}
+              aria-label="Trượt sang trái"
+              className={`flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border text-base font-bold active:scale-95 sm:hidden ${
+                isNight
+                  ? 'border-indigo-400/40 bg-[#1C2E5C] text-slate-100'
+                  : 'border-sky-200 bg-sky-50 text-sky-900'
               }`}
             >
-              {syncMessage}
-            </p>
-          )}
+              ‹
+            </button>
 
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {questions.map((q, idx) => {
-              const g = gradeQuestion(q, answers[idx]);
-              const isOpen = Boolean(expandedReview[idx]);
-              const userAnsLabel = formatUserAnswerLabel(q, answers[idx]);
+            <div
+              ref={badgeTrackRef}
+              className="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth sm:flex-wrap sm:overflow-visible sm:pb-0"
+            >
+              {questions.map((q, idx) => {
+                const isCurrent = idx === currentIndex && !finished;
+                const checkState = checked[idx];
+                const answered = isQuestionAnswered(q, answers[idx]);
 
-              return (
-                <div key={idx} className="p-3.5">
+                let badgeClass = isNight
+                  ? 'bg-[#1E3263] text-slate-200 border-indigo-400/35'
+                  : 'bg-slate-100 text-slate-800 border-slate-300';
+                if (checkState === true) {
+                  badgeClass = 'bg-emerald-500 text-white border-emerald-600';
+                } else if (checkState === false) {
+                  badgeClass = 'bg-rose-500 text-white border-rose-600';
+                } else if (answered) {
+                  badgeClass = 'bg-sky-500 text-white border-sky-600';
+                }
+
+                return (
                   <button
+                    key={idx}
+                    ref={(el) => {
+                      badgeRefs.current[idx] = el;
+                    }}
                     type="button"
-                    onClick={() => toggleReviewItem(idx)}
-                    className="flex w-full items-center justify-between gap-3 text-left"
+                    onClick={() => {
+                      stopAllSpeech();
+                      setFinished(false);
+                      setCurrentIndex(idx);
+                    }}
+                    className={`flex h-9 min-w-[2.6rem] shrink-0 snap-center items-center justify-center rounded-lg border px-2.5 text-xs font-extrabold transition sm:min-w-[2.4rem] sm:shrink ${badgeClass} ${
+                      isCurrent
+                        ? isNight
+                          ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-[#132043]'
+                          : 'ring-2 ring-sky-500 ring-offset-2 ring-offset-white'
+                        : ''
+                    }`}
                   >
-                    <span className="text-sm font-semibold text-slate-800">
-                      Câu {idx + 1}: {q.question}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          g.isCorrect
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-rose-100 text-rose-700'
+                    {idx + 1}
+                    {checkState === false && <span className="ml-0.5">✕</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scrollBadges('right')}
+              aria-label="Trượt sang phải"
+              className={`flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border text-base font-bold active:scale-95 sm:hidden ${
+                isNight
+                  ? 'border-indigo-400/40 bg-[#1C2E5C] text-slate-100'
+                  : 'border-sky-200 bg-sky-50 text-sky-900'
+              }`}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        {/* Tổng quan sau khi hoàn thành */}
+        {finished ? (
+          <section className={cardSurface + ' space-y-5 p-5'}>
+            <div className="text-center">
+              <h2 className="text-xl font-extrabold">
+                🎉 {correctTotal}/{totalQuestions} câu đúng ({calcScore10(correctTotal, totalQuestions)}{' '}
+                điểm)
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                disabled={syncStatus === 'syncing' || syncStatus === 'synced'}
+                onClick={handleSyncToServer}
+                className="rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+              >
+                {syncStatus === 'syncing'
+                  ? 'Đang đồng bộ...'
+                  : syncStatus === 'synced'
+                  ? '✓ Đã đồng bộ về máy chủ'
+                  : '↑ Đồng bộ về máy chủ'}
+              </button>
+              <button
+                type="button"
+                onClick={resetAndShuffle}
+                className="rounded-xl bg-sky-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-sky-500"
+              >
+                ↻ Làm lại bài
+              </button>
+            </div>
+
+            {syncMessage && (
+              <p
+                className={`text-center text-xs font-bold ${
+                  syncStatus === 'synced'
+                    ? isNight
+                      ? 'text-emerald-300'
+                      : 'text-emerald-700'
+                    : isNight
+                    ? 'text-rose-300'
+                    : 'text-rose-700'
+                }`}
+              >
+                {syncMessage}
+              </p>
+            )}
+
+            <div
+              className={`divide-y rounded-xl border ${
+                isNight
+                  ? 'divide-indigo-400/25 border-indigo-400/35'
+                  : 'divide-sky-100 border-sky-200'
+              }`}
+            >
+              {questions.map((q, idx) => {
+                const g = gradeQuestion(q, answers[idx]);
+                const isOpen = Boolean(expandedReview[idx]);
+                const userAnsLabel = formatUserAnswerLabel(q, answers[idx]);
+
+                return (
+                  <div key={idx} className="p-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleReviewItem(idx)}
+                      className="flex w-full items-center justify-between gap-3 text-left"
+                    >
+                      <span className="text-sm font-bold">
+                        Câu {idx + 1}: {q.question}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                            g.isCorrect
+                              ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                              : 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/40'
+                          }`}
+                        >
+                          {g.isCorrect ? '✓ Đúng' : '✕ Sai'}
+                        </span>
+                        <span className="text-xs opacity-60">{isOpen ? '▲' : '▼'}</span>
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        className={`mt-2.5 space-y-1 rounded-xl p-3 text-xs ${
+                          isNight ? 'bg-[#0B132B] text-slate-200' : 'bg-amber-50 text-slate-800'
                         }`}
                       >
-                        {g.isCorrect ? '✓ Đúng' : '✕ Sai'}
-                      </span>
-                      <span className="text-xs text-slate-400">{isOpen ? '▲' : '▼'}</span>
-                    </div>
-                  </button>
+                        <div>
+                          <strong>Đã trả lời:</strong> {userAnsLabel}
+                        </div>
+                        <div className={isNight ? 'text-emerald-300' : 'text-emerald-700'}>
+                          <strong>Đáp án đúng:</strong> {g.correctLabel}
+                        </div>
+                        {q.explanation && (
+                          <div className="opacity-85">
+                            <strong>Giải thích:</strong> {q.explanation}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          activeQ && (
+            <section className={cardSurface + ' space-y-4 p-5'}>
+              {/* Header câu hỏi + nút Đọc lại */}
+              <div
+                className={`flex items-center justify-between gap-2 border-b pb-3 ${
+                  isNight ? 'border-indigo-400/25' : 'border-amber-200'
+                }`}
+              >
+                <span
+                  className={`rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                    isNight ? 'bg-sky-500/25 text-sky-200' : 'bg-sky-100 text-sky-900'
+                  }`}
+                >
+                  Câu {currentIndex + 1}/{totalQuestions}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => speakQuestionBundle(activeQ, currentIndex + 1)}
+                  className={navBtnBase}
+                >
+                  🔊 Đọc lại
+                </button>
+              </div>
 
-                  {isOpen && (
-                    <div className="mt-2.5 space-y-1 rounded-lg bg-slate-50 p-3 text-xs">
-                      <div className="text-slate-700">
-                        <strong>Đã trả lời:</strong> {userAnsLabel}
+              {/* Nội dung câu hỏi có highlight từ đang đọc */}
+              <h2 className="text-lg font-extrabold leading-relaxed sm:text-xl">
+                {renderHighlightedText(activeQ.question, spokenRange, isNight)}
+              </h2>
+
+              {/* 1. Single */}
+              {activeQ.type === 'single' && (
+                <div className="space-y-2.5">
+                  {(activeQ.options ?? []).map((opt, idx) => {
+                    const picked = activeAnswer === idx;
+                    const isCorrectOpt = activeChecked !== undefined && activeQ.correctIndex === idx;
+                    const stateClass = isCorrectOpt
+                      ? 'border-emerald-500 bg-emerald-500/20 font-bold'
+                      : picked
+                      ? activeChecked === false
+                        ? 'border-rose-500 bg-rose-500/20 font-bold'
+                        : 'border-sky-500 bg-sky-500/20 font-bold'
+                      : isNight
+                      ? 'border-indigo-400/30 bg-[#0F1A38] hover:border-amber-400/70'
+                      : 'border-sky-200 bg-amber-50/40 hover:border-sky-400 hover:bg-sky-50/70';
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={activeChecked !== undefined}
+                        onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: idx }))}
+                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left text-sm transition ${stateClass}`}
+                      >
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
+                            isNight ? 'bg-indigo-500/30 text-amber-300' : 'bg-sky-100 text-sky-900'
+                          }`}
+                        >
+                          {OPTION_LABELS[idx]}
+                        </span>
+                        <span>{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* 2. Multiple */}
+              {activeQ.type === 'multiple' && (
+                <div className="space-y-2.5">
+                  {(activeQ.options ?? []).map((opt, idx) => {
+                    const arr = Array.isArray(activeAnswer) ? (activeAnswer as number[]) : [];
+                    const picked = arr.includes(idx);
+                    const isRight =
+                      activeChecked !== undefined && (activeQ.correctIndices ?? []).includes(idx);
+                    const stateClass = isRight
+                      ? 'border-emerald-500 bg-emerald-500/20 font-bold'
+                      : picked
+                      ? 'border-sky-500 bg-sky-500/20 font-bold'
+                      : isNight
+                      ? 'border-indigo-400/30 bg-[#0F1A38]'
+                      : 'border-sky-200 bg-amber-50/40';
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={activeChecked !== undefined}
+                        onClick={() => {
+                          const next = picked ? arr.filter((i) => i !== idx) : [...arr, idx].sort();
+                          setAnswers((p) => ({ ...p, [currentIndex]: next }));
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left text-sm ${stateClass}`}
+                      >
+                        <input
+                          type="checkbox"
+                          readOnly
+                          checked={picked}
+                          className="h-4 w-4 accent-sky-500"
+                        />
+                        <span className="font-extrabold">{OPTION_LABELS[idx]}.</span>
+                        <span>{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* 3. True / False */}
+              {activeQ.type === 'true_false' && (
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { label: '✓ Đúng', val: true },
+                    { label: '✕ Sai', val: false },
+                  ].map((item) => (
+                    <button
+                      key={String(item.val)}
+                      type="button"
+                      disabled={activeChecked !== undefined}
+                      onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: item.val }))}
+                      className={`rounded-xl border-2 p-4 text-sm font-extrabold ${
+                        activeChecked !== undefined && activeQ.correctBool === item.val
+                          ? 'border-emerald-500 bg-emerald-500/20'
+                          : activeAnswer === item.val
+                          ? 'border-sky-500 bg-sky-500/20'
+                          : isNight
+                          ? 'border-indigo-400/35 bg-[#0F1A38]'
+                          : 'border-sky-200 bg-amber-50/50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* 4. Ghép nối kéo thả trực tiếp */}
+              {activeQ.type === 'matching' && (
+                <div className="space-y-4">
+                  <div className="space-y-2.5">
+                    {(activeQ.pairs ?? []).map((pair, pIdx) => {
+                      const mapVal = (activeAnswer && typeof activeAnswer === 'object'
+                        ? activeAnswer
+                        : {}) as Record<number, string>;
+                      const assigned = mapVal[pIdx] ?? '';
+                      const slotKey = `match-${pIdx}`;
+                      const isOver = dragOverSlot === slotKey;
+
+                      return (
+                        <div
+                          key={pIdx}
+                          onDragOver={(e) => {
+                            if (activeChecked !== undefined) return;
+                            e.preventDefault();
+                            setDragOverSlot(slotKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverSlot === slotKey) setDragOverSlot(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverSlot(null);
+                            if (dragPayload?.kind === 'matching' && dragPayload.rightValue) {
+                              placeMatchRight(
+                                pIdx,
+                                dragPayload.rightValue,
+                                dragPayload.fromPairIdx
+                              );
+                            }
+                            setDragPayload(null);
+                          }}
+                          onClick={() => {
+                            if (selectedMatchRight && activeChecked === undefined) {
+                              placeMatchRight(pIdx, selectedMatchRight);
+                            }
+                          }}
+                          className={`grid items-center gap-3 rounded-xl border-2 p-3 transition sm:grid-cols-12 ${
+                            isOver
+                              ? 'border-amber-400 bg-amber-400/15 ring-2 ring-amber-300'
+                              : selectedMatchRight
+                              ? 'cursor-pointer border-dashed border-sky-400'
+                              : isNight
+                              ? 'border-indigo-400/30 bg-[#0F1A38]'
+                              : 'border-sky-200 bg-sky-50/40'
+                          }`}
+                        >
+                          <div className="text-sm font-bold sm:col-span-5">{pair.left}</div>
+                          <div className="text-center text-xs font-extrabold text-amber-400 sm:col-span-1">
+                            →
+                          </div>
+                          <div className="flex items-center justify-between gap-2 sm:col-span-6">
+                            {assigned ? (
+                              <span
+                                draggable={activeChecked === undefined}
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setDragPayload({
+                                    kind: 'matching',
+                                    rightValue: assigned,
+                                    fromPairIdx: pIdx,
+                                  });
+                                }}
+                                onDragEnd={() => {
+                                  setDragPayload(null);
+                                  setDragOverSlot(null);
+                                }}
+                                className={`flex flex-1 cursor-grab items-center justify-between rounded-lg border px-3 py-2 text-sm font-bold active:cursor-grabbing ${
+                                  isNight
+                                    ? 'border-amber-400/60 bg-[#1C2E5C] text-amber-200'
+                                    : 'border-sky-400 bg-white text-sky-950'
+                                }`}
+                              >
+                                <span>{assigned}</span>
+                                {activeChecked === undefined && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      clearMatchAt(pIdx);
+                                    }}
+                                    className="ml-2 rounded px-1.5 text-xs text-rose-400 hover:bg-rose-500/20"
+                                    aria-label="Gỡ ghép nối"
+                                  >
+                                    ✕
+                                  </button>
+                                )}
+                              </span>
+                            ) : (
+                              <div
+                                className={`flex-1 rounded-lg border border-dashed px-3 py-2 text-center text-xs ${
+                                  isNight
+                                    ? 'border-indigo-400/40 bg-[#132043] text-slate-400'
+                                    : 'border-sky-300 bg-white text-slate-500'
+                                }`}
+                              >
+                                Kéo thẻ đáp án vào đây
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {activeChecked === undefined && (
+                    <div className={poolBoxClass}>
+                      <div className="mb-2 text-xs font-bold">
+                        Kho đáp án ({availableMatchRights.length} thẻ còn lại):
                       </div>
-                      <div className="text-emerald-700">
-                        <strong>Đáp án đúng:</strong> {g.correctLabel}
-                      </div>
-                      {q.explanation && (
-                        <div className="text-slate-600">
-                          <strong>Giải thích:</strong> {q.explanation}
+                      {availableMatchRights.length === 0 ? (
+                        <p className="text-xs italic opacity-70">
+                          Tất cả đáp án đã được kéo vào cặp ghép. Bấm ✕ ở từng dòng để gỡ về kho.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {availableMatchRights.map((rightVal, rIdx) => {
+                            const isSelected = selectedMatchRight === rightVal;
+                            return (
+                              <button
+                                key={`${rightVal}-${rIdx}`}
+                                type="button"
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setDragPayload({ kind: 'matching', rightValue: rightVal });
+                                }}
+                                onDragEnd={() => {
+                                  setDragPayload(null);
+                                  setDragOverSlot(null);
+                                }}
+                                onClick={() =>
+                                  setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
+                                }
+                                className={`cursor-grab rounded-xl border px-3 py-1.5 text-xs font-bold transition active:cursor-grabbing ${
+                                  isSelected
+                                    ? 'border-amber-400 bg-amber-400 text-slate-950'
+                                    : isNight
+                                    ? 'border-indigo-400/40 bg-[#1C2E5C] text-slate-100 hover:border-amber-400'
+                                    : 'border-sky-300 bg-white text-sky-950 hover:border-sky-500'
+                                }`}
+                              >
+                                ⋮⋮ {rightVal}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : (
-        activeQ && (
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            {/* Header câu hỏi + nút Đọc lại */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <span className="text-sm font-bold text-indigo-700">
-                Câu {currentIndex + 1}/{totalQuestions}
-              </span>
-              <button
-                type="button"
-                onClick={() => speakQuestionBundle(activeQ, currentIndex + 1)}
-                className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-              >
-                🔊 Đọc lại
-              </button>
-            </div>
+              )}
 
-            {/* Nội dung câu hỏi có highlight từ đang đọc */}
-            <h2 className="text-lg font-bold leading-relaxed text-slate-900">
-              {renderHighlightedText(activeQ.question, spokenRange)}
-            </h2>
-
-            {/* 1. Single */}
-            {activeQ.type === 'single' && (
-              <div className="space-y-2.5">
-                {(activeQ.options ?? []).map((opt, idx) => {
-                  const picked = activeAnswer === idx;
-                  const isCorrectOpt = activeChecked !== undefined && activeQ.correctIndex === idx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={activeChecked !== undefined}
-                      onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: idx }))}
-                      className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition ${
-                        isCorrectOpt
-                          ? 'border-emerald-500 bg-emerald-50 font-semibold text-emerald-900'
-                          : picked
-                          ? activeChecked === false
-                            ? 'border-rose-500 bg-rose-50 font-semibold text-rose-900'
-                            : 'border-blue-600 bg-blue-50 font-semibold text-blue-900'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-bold">
-                        {OPTION_LABELS[idx]}
-                      </span>
-                      <span>{opt}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* 2. Multiple */}
-            {activeQ.type === 'multiple' && (
-              <div className="space-y-2.5">
-                {(activeQ.options ?? []).map((opt, idx) => {
-                  const arr = Array.isArray(activeAnswer) ? (activeAnswer as number[]) : [];
-                  const picked = arr.includes(idx);
-                  const isRight =
-                    activeChecked !== undefined && (activeQ.correctIndices ?? []).includes(idx);
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={activeChecked !== undefined}
-                      onClick={() => {
-                        const next = picked ? arr.filter((i) => i !== idx) : [...arr, idx].sort();
-                        setAnswers((p) => ({ ...p, [currentIndex]: next }));
-                      }}
-                      className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left text-sm ${
-                        isRight
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                          : picked
-                          ? 'border-blue-600 bg-blue-50 text-blue-900'
-                          : 'border-slate-200'
-                      }`}
-                    >
-                      <input type="checkbox" readOnly checked={picked} className="h-4 w-4" />
-                      <span className="font-bold">{OPTION_LABELS[idx]}.</span>
-                      <span>{opt}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* 3. True / False */}
-            {activeQ.type === 'true_false' && (
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { label: 'Đúng', val: true },
-                  { label: 'Sai', val: false },
-                ].map((item) => (
-                  <button
-                    key={String(item.val)}
-                    type="button"
-                    disabled={activeChecked !== undefined}
-                    onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: item.val }))}
-                    className={`rounded-xl border p-4 font-semibold ${
-                      activeChecked !== undefined && activeQ.correctBool === item.val
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                        : activeAnswer === item.val
-                        ? 'border-blue-600 bg-blue-50 text-blue-900'
-                        : 'border-slate-200'
+              {/* 5. Điền khuyết / Kéo thả trực tiếp */}
+              {activeQ.type === 'drag_fill' && (
+                <div className="space-y-4">
+                  <div
+                    className={`flex flex-wrap items-center gap-2 rounded-xl border-2 p-4 ${
+                      isNight
+                        ? 'border-indigo-400/35 bg-[#0F1A38]'
+                        : 'border-sky-200 bg-sky-50/50'
                     }`}
                   >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            )}
+                    {(activeQ.blanks ?? []).map((_, bIdx) => {
+                      const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
+                      const val = String(arr[bIdx] ?? '');
+                      const slotKey = `blank-${bIdx}`;
+                      const isOver = dragOverSlot === slotKey;
 
-            {/* 4. Ghép nối kéo thả trực tiếp (ẩn đáp án đã kéo khỏi kho) */}
-            {activeQ.type === 'matching' && (
-              <div className="space-y-4">
-                <div className="space-y-2.5">
-                  {(activeQ.pairs ?? []).map((pair, pIdx) => {
-                    const mapVal = (activeAnswer && typeof activeAnswer === 'object'
-                      ? activeAnswer
-                      : {}) as Record<number, string>;
-                    const assigned = mapVal[pIdx] ?? '';
-                    const slotKey = `match-${pIdx}`;
-                    const isOver = dragOverSlot === slotKey;
-
-                    return (
-                      <div
-                        key={pIdx}
-                        onDragOver={(e) => {
-                          if (activeChecked !== undefined) return;
-                          e.preventDefault();
-                          setDragOverSlot(slotKey);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverSlot === slotKey) setDragOverSlot(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setDragOverSlot(null);
-                          if (dragPayload?.kind === 'matching' && dragPayload.rightValue) {
-                            placeMatchRight(pIdx, dragPayload.rightValue, dragPayload.fromPairIdx);
-                          }
-                          setDragPayload(null);
-                        }}
-                        onClick={() => {
-                          if (selectedMatchRight && activeChecked === undefined) {
-                            placeMatchRight(pIdx, selectedMatchRight);
-                          }
-                        }}
-                        className={`grid items-center gap-3 rounded-xl border p-3 transition sm:grid-cols-12 ${
-                          isOver
-                            ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-300'
-                            : selectedMatchRight
-                            ? 'cursor-pointer border-dashed border-indigo-400 bg-indigo-50/30'
-                            : 'border-slate-200 bg-slate-50/40'
-                        }`}
-                      >
-                        <div className="text-sm font-semibold text-slate-800 sm:col-span-5">
-                          {pair.left}
-                        </div>
-                        <div className="text-center text-xs font-bold text-slate-400 sm:col-span-1">
-                          →
-                        </div>
-                        <div className="flex items-center justify-between gap-2 sm:col-span-6">
-                          {assigned ? (
+                      return (
+                        <div
+                          key={bIdx}
+                          onDragOver={(e) => {
+                            if (activeChecked !== undefined) return;
+                            e.preventDefault();
+                            setDragOverSlot(slotKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverSlot === slotKey) setDragOverSlot(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverSlot(null);
+                            if (dragPayload?.kind === 'drag_fill' && dragPayload.word) {
+                              placeWordInBlank(bIdx, dragPayload.word, dragPayload.fromBlankIdx);
+                            }
+                            setDragPayload(null);
+                          }}
+                          onClick={() => {
+                            if (selectedWord && activeChecked === undefined) {
+                              placeWordInBlank(bIdx, selectedWord);
+                            }
+                          }}
+                          className={`flex min-h-[42px] min-w-[130px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-1.5 text-sm transition ${
+                            isOver
+                              ? 'border-amber-400 bg-amber-400/20 ring-2 ring-amber-300'
+                              : val
+                              ? isNight
+                                ? 'border-amber-400/70 bg-[#1C2E5C] font-bold text-amber-200'
+                                : 'border-sky-500 bg-white font-bold text-sky-950'
+                              : selectedWord
+                              ? 'cursor-pointer border-dashed border-amber-400'
+                              : isNight
+                              ? 'border-dashed border-indigo-400/45 bg-[#132043] text-slate-400'
+                              : 'border-dashed border-sky-300 bg-white text-slate-500'
+                          }`}
+                        >
+                          {val ? (
                             <span
                               draggable={activeChecked === undefined}
                               onDragStart={(e) => {
                                 e.dataTransfer.effectAllowed = 'move';
                                 setDragPayload({
-                                  kind: 'matching',
-                                  rightValue: assigned,
-                                  fromPairIdx: pIdx,
+                                  kind: 'drag_fill',
+                                  word: val,
+                                  fromBlankIdx: bIdx,
                                 });
                               }}
                               onDragEnd={() => {
                                 setDragPayload(null);
                                 setDragOverSlot(null);
                               }}
-                              className="flex flex-1 cursor-grab items-center justify-between rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-semibold text-indigo-900 shadow-xs active:cursor-grabbing"
+                              className="cursor-grab active:cursor-grabbing"
                             >
-                              <span>{assigned}</span>
-                              {activeChecked === undefined && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    clearMatchAt(pIdx);
-                                  }}
-                                  className="ml-2 rounded px-1.5 text-xs text-rose-600 hover:bg-rose-50"
-                                  aria-label="Gỡ ghép nối"
-                                >
-                                  ✕
-                                </button>
-                              )}
+                              {val}
                             </span>
                           ) : (
-                            <div className="flex-1 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-center text-xs text-slate-400">
-                              Kéo thẻ đáp án vào đây
-                            </div>
+                            <span className="text-xs">Ô {bIdx + 1}</span>
+                          )}
+                          {val && activeChecked === undefined && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearBlankAt(bIdx);
+                              }}
+                              className="rounded px-1 text-xs text-rose-400 hover:bg-rose-500/20"
+                              aria-label="Xóa từ khỏi ô"
+                            >
+                              ✕
+                            </button>
                           )}
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {activeChecked === undefined && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mb-2 text-xs font-semibold text-slate-600">
-                      Kho đáp án ({availableMatchRights.length} thẻ còn lại):
-                    </div>
-                    {availableMatchRights.length === 0 ? (
-                      <p className="text-xs italic text-slate-400">
-                        Tất cả đáp án đã được kéo vào cặp ghép. Bấm ✕ ở từng dòng để gỡ về kho.
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {availableMatchRights.map((rightVal, rIdx) => {
-                          const isSelected = selectedMatchRight === rightVal;
-                          return (
-                            <button
-                              key={`${rightVal}-${rIdx}`}
-                              type="button"
-                              draggable
-                              onDragStart={(e) => {
-                                e.dataTransfer.effectAllowed = 'move';
-                                setDragPayload({ kind: 'matching', rightValue: rightVal });
-                              }}
-                              onDragEnd={() => {
-                                setDragPayload(null);
-                                setDragOverSlot(null);
-                              }}
-                              onClick={() =>
-                                setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
-                              }
-                              className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
-                                isSelected
-                                  ? 'border-indigo-600 bg-indigo-600 text-white'
-                                  : 'border-slate-300 bg-white text-slate-800 hover:border-indigo-400'
-                              }`}
-                            >
-                              ⋮⋮ {rightVal}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 5. Điền khuyết / Kéo thả trực tiếp (ẩn từ đã kéo khỏi kho) */}
-            {activeQ.type === 'drag_fill' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-                  {(activeQ.blanks ?? []).map((_, bIdx) => {
-                    const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
-                    const val = String(arr[bIdx] ?? '');
-                    const slotKey = `blank-${bIdx}`;
-                    const isOver = dragOverSlot === slotKey;
-
-                    return (
-                      <div
-                        key={bIdx}
-                        onDragOver={(e) => {
-                          if (activeChecked !== undefined) return;
-                          e.preventDefault();
-                          setDragOverSlot(slotKey);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverSlot === slotKey) setDragOverSlot(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setDragOverSlot(null);
-                          if (dragPayload?.kind === 'drag_fill' && dragPayload.word) {
-                            placeWordInBlank(bIdx, dragPayload.word, dragPayload.fromBlankIdx);
-                          }
-                          setDragPayload(null);
-                        }}
-                        onClick={() => {
-                          if (selectedWord && activeChecked === undefined) {
-                            placeWordInBlank(bIdx, selectedWord);
-                          }
-                        }}
-                        className={`flex min-h-[42px] min-w-[130px] items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-sm transition ${
-                          isOver
-                            ? 'border-indigo-500 bg-indigo-100 ring-2 ring-indigo-300'
-                            : val
-                            ? 'border-indigo-400 bg-white font-semibold text-indigo-900'
-                            : selectedWord
-                            ? 'cursor-pointer border-dashed border-indigo-400 bg-indigo-50/60 text-indigo-600'
-                            : 'border-dashed border-slate-300 bg-white text-slate-400'
-                        }`}
-                      >
-                        {val ? (
-                          <span
-                            draggable={activeChecked === undefined}
-                            onDragStart={(e) => {
-                              e.dataTransfer.effectAllowed = 'move';
-                              setDragPayload({
-                                kind: 'drag_fill',
-                                word: val,
-                                fromBlankIdx: bIdx,
-                              });
-                            }}
-                            onDragEnd={() => {
-                              setDragPayload(null);
-                              setDragOverSlot(null);
-                            }}
-                            className="cursor-grab active:cursor-grabbing"
-                          >
-                            {val}
-                          </span>
-                        ) : (
-                          <span className="text-xs">Ô {bIdx + 1}</span>
-                        )}
-                        {val && activeChecked === undefined && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              clearBlankAt(bIdx);
-                            }}
-                            className="rounded px-1 text-xs text-rose-600 hover:bg-rose-50"
-                            aria-label="Xóa từ khỏi ô"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {activeChecked === undefined && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mb-2 text-xs font-semibold text-slate-600">
-                      Kho từ gợi ý ({availableFillWords.length} từ còn lại):
-                    </div>
-                    {availableFillWords.length === 0 ? (
-                      <p className="text-xs italic text-slate-400">
-                        Tất cả từ đã được kéo vào ô trống. Bấm ✕ ở từng ô để trả về kho.
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {availableFillWords.map((word, wIdx) => {
-                          const isSelected = selectedWord === word;
-                          return (
-                            <button
-                              key={`${word}-${wIdx}`}
-                              type="button"
-                              draggable
-                              onDragStart={(e) => {
-                                e.dataTransfer.effectAllowed = 'move';
-                                setDragPayload({ kind: 'drag_fill', word });
-                              }}
-                              onDragEnd={() => {
-                                setDragPayload(null);
-                                setDragOverSlot(null);
-                              }}
-                              onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
-                              className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
-                                isSelected
-                                  ? 'border-indigo-600 bg-indigo-600 text-white'
-                                  : 'border-indigo-200 bg-white text-indigo-800 hover:border-indigo-400'
-                              }`}
-                            >
-                              ⋮⋮ {word}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 6. Tự luận có gợi ý kiểu từ điển */}
-            {activeQ.type === 'essay' && (
-              <div className="relative">
-                <input
-                  type="text"
-                  disabled={activeChecked !== undefined}
-                  value={typeof activeAnswer === 'string' ? activeAnswer : ''}
-                  onFocus={() => setEssayOpen(true)}
-                  onBlur={() => setTimeout(() => setEssayOpen(false), 150)}
-                  onChange={(e) => {
-                    setAnswers((p) => ({ ...p, [currentIndex]: e.target.value }));
-                    setEssayOpen(true);
-                    setEssayActiveIdx(0);
-                  }}
-                  onKeyDown={(e) => {
-                    if (!essayOpen || essayDictionary.length === 0) return;
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setEssayActiveIdx((i) => (i + 1) % essayDictionary.length);
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      setEssayActiveIdx(
-                        (i) => (i - 1 + essayDictionary.length) % essayDictionary.length
                       );
-                    } else if (e.key === 'Enter') {
-                      e.preventDefault();
-                      const picked = essayDictionary[essayActiveIdx];
-                      if (picked) {
-                        setAnswers((p) => ({ ...p, [currentIndex]: picked }));
+                    })}
+                  </div>
+
+                  {activeChecked === undefined && (
+                    <div className={poolBoxClass}>
+                      <div className="mb-2 text-xs font-bold">
+                        Kho từ gợi ý ({availableFillWords.length} từ còn lại):
+                      </div>
+                      {availableFillWords.length === 0 ? (
+                        <p className="text-xs italic opacity-70">
+                          Tất cả từ đã được kéo vào ô trống. Bấm ✕ ở từng ô để trả về kho.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {availableFillWords.map((word, wIdx) => {
+                            const isSelected = selectedWord === word;
+                            return (
+                              <button
+                                key={`${word}-${wIdx}`}
+                                type="button"
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  setDragPayload({ kind: 'drag_fill', word });
+                                }}
+                                onDragEnd={() => {
+                                  setDragPayload(null);
+                                  setDragOverSlot(null);
+                                }}
+                                onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
+                                className={`cursor-grab rounded-xl border px-3 py-1.5 text-xs font-bold transition active:cursor-grabbing ${
+                                  isSelected
+                                    ? 'border-amber-400 bg-amber-400 text-slate-950'
+                                    : isNight
+                                    ? 'border-indigo-400/40 bg-[#1C2E5C] text-amber-200 hover:border-amber-400'
+                                    : 'border-sky-300 bg-white text-sky-900 hover:border-sky-500'
+                                }`}
+                              >
+                                ⋮⋮ {word}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 6. Tự luận có gợi ý kiểu từ điển */}
+              {activeQ.type === 'essay' && (
+                <div className="relative">
+                  <input
+                    type="text"
+                    disabled={activeChecked !== undefined}
+                    value={typeof activeAnswer === 'string' ? activeAnswer : ''}
+                    onFocus={() => setEssayOpen(true)}
+                    onBlur={() => setTimeout(() => setEssayOpen(false), 150)}
+                    onChange={(e) => {
+                      setAnswers((p) => ({ ...p, [currentIndex]: e.target.value }));
+                      setEssayOpen(true);
+                      setEssayActiveIdx(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!essayOpen || essayDictionary.length === 0) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setEssayActiveIdx((i) => (i + 1) % essayDictionary.length);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setEssayActiveIdx(
+                          (i) => (i - 1 + essayDictionary.length) % essayDictionary.length
+                        );
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const picked = essayDictionary[essayActiveIdx];
+                        if (picked) {
+                          setAnswers((p) => ({ ...p, [currentIndex]: picked }));
+                          setEssayOpen(false);
+                        }
+                      } else if (e.key === 'Escape') {
                         setEssayOpen(false);
                       }
-                    } else if (e.key === 'Escape') {
-                      setEssayOpen(false);
-                    }
-                  }}
-                  placeholder={activeQ.hint ?? 'Gõ câu trả lời (có gợi ý từ điển)...'}
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
-                />
+                    }}
+                    placeholder={activeQ.hint ?? 'Gõ câu trả lời (có gợi ý từ điển)...'}
+                    className={inputClass}
+                  />
 
-                {essayOpen && activeChecked === undefined && essayDictionary.length > 0 && (
-                  <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-                    <li className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Gợi ý từ điển
-                    </li>
-                    {essayDictionary.map((word, idx) => (
-                      <li key={word}>
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setAnswers((p) => ({ ...p, [currentIndex]: word }));
-                            setEssayOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm ${
-                            idx === essayActiveIdx
-                              ? 'bg-indigo-50 font-semibold text-indigo-800'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span>{word}</span>
-                          <span className="text-[11px] text-slate-400">Chọn</span>
-                        </button>
+                  {essayOpen && activeChecked === undefined && essayDictionary.length > 0 && (
+                    <ul
+                      className={`absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border py-1 shadow-xl ${
+                        isNight
+                          ? 'border-indigo-400/40 bg-[#132043] text-slate-100'
+                          : 'border-sky-200 bg-white text-slate-900'
+                      }`}
+                    >
+                      <li className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider opacity-60">
+                        Gợi ý từ điển
                       </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
+                      {essayDictionary.map((word, idx) => (
+                        <li key={word}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setAnswers((p) => ({ ...p, [currentIndex]: word }));
+                              setEssayOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm ${
+                              idx === essayActiveIdx
+                                ? isNight
+                                  ? 'bg-amber-400/20 font-bold text-amber-200'
+                                  : 'bg-sky-100 font-bold text-sky-950'
+                                : isNight
+                                ? 'hover:bg-[#1C2E5C]'
+                                : 'hover:bg-amber-50'
+                            }`}
+                          >
+                            <span>{word}</span>
+                            <span className="text-[11px] opacity-60">Chọn</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
-            {activeChecked !== undefined && activeGraded && (
-              <div
-                className={`rounded-xl border p-3.5 text-sm font-medium ${
-                  activeChecked
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-rose-200 bg-rose-50 text-rose-800'
-                }`}
-              >
-                {activeChecked
-                  ? '✓ Chính xác!'
-                  : `✕ Chưa đúng. Đáp án đúng: ${activeGraded.correctLabel}`}
-                {activeQ.explanation && (
-                  <p className="mt-1 text-xs text-slate-600">Giải thích: {activeQ.explanation}</p>
-                )}
-              </div>
-            )}
-          </section>
-        )
-      )}
+              {activeChecked !== undefined && activeGraded && (
+                <div
+                  className={`rounded-xl border-2 p-3.5 text-sm font-bold ${
+                    activeChecked
+                      ? isNight
+                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                        : 'border-emerald-400 bg-emerald-50 text-emerald-900'
+                      : isNight
+                      ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+                      : 'border-rose-400 bg-rose-50 text-rose-900'
+                  }`}
+                >
+                  {activeChecked
+                    ? '✓ Chính xác!'
+                    : `✕ Chưa đúng. Đáp án đúng: ${activeGraded.correctLabel}`}
+                  {activeQ.explanation && (
+                    <p className="mt-1 text-xs font-medium opacity-90">
+                      Giải thích: {activeQ.explanation}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+          )
+        )}
 
-      {/* Bộ 4 nút cố định dưới chân màn hình khi đang làm bài */}
-      {!finished && activeQ && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
-          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 sm:justify-between">
-            <div className="flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                disabled={currentIndex === 0}
-                onClick={() => {
-                  stopAllSpeech();
-                  setCurrentIndex((i) => Math.max(0, i - 1));
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
-              >
-                ← Câu trước
-              </button>
-              <button
-                type="button"
-                disabled={currentIndex === totalQuestions - 1}
-                onClick={() => {
-                  stopAllSpeech();
-                  setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
-              >
-                Câu tiếp →
-              </button>
-            </div>
-
-            <div className="flex flex-wrap justify-center gap-2">
-              {activeChecked === undefined && (
+        {/* Bộ 4 nút cố định dưới chân màn hình khi đang làm bài */}
+        {!finished && activeQ && (
+          <div
+            className={`fixed inset-x-0 bottom-0 z-30 border-t px-4 py-3 shadow-lg backdrop-blur ${
+              isNight
+                ? 'border-indigo-400/35 bg-[#132043]/95'
+                : 'border-sky-200 bg-white/95'
+            }`}
+          >
+            <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 sm:justify-between">
+              <div className="flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
-                  onClick={handleCheckCurrent}
-                  className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                  disabled={currentIndex === 0}
+                  onClick={() => {
+                    stopAllSpeech();
+                    setCurrentIndex((i) => Math.max(0, i - 1));
+                  }}
+                  className={navBtnBase + ' px-4 py-2 disabled:opacity-40'}
                 >
-                  Kiểm tra đáp án
+                  ← Câu trước
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  stopAllSpeech();
-                  setShowConfirmComplete(true);
-                }}
-                className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-              >
-                Hoàn thành
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal xác nhận hoàn thành */}
-      {showConfirmComplete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Xác nhận hoàn thành</h3>
-
-            <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-              Đã trả lời:{' '}
-              <strong className="text-emerald-700">
-                {answeredCount}/{totalQuestions}
-              </strong>
-            </div>
-
-            {unansweredIndices.length > 0 ? (
-              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3">
-                <p className="text-xs font-bold text-rose-800">
-                  Còn {unansweredIndices.length} câu chưa trả lời:
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {unansweredIndices.map((idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setShowConfirmComplete(false);
-                        setFinished(false);
-                        setCurrentIndex(idx);
-                      }}
-                      className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                    >
-                      Câu {idx + 1}
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  disabled={currentIndex === totalQuestions - 1}
+                  onClick={() => {
+                    stopAllSpeech();
+                    setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
+                  }}
+                  className={navBtnBase + ' px-4 py-2 disabled:opacity-40'}
+                >
+                  Câu tiếp →
+                </button>
               </div>
-            ) : (
-              <p className="mt-3 text-xs font-medium text-emerald-700">
-                ✓ Đã trả lời đủ tất cả câu hỏi.
-              </p>
-            )}
 
-            <div className="mt-5 flex justify-center gap-2.5 sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setShowConfirmComplete(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Quay lại
-              </button>
-              <button
-                type="button"
-                onClick={handleComplete}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-              >
-                Hoàn thành
-              </button>
+              <div className="flex flex-wrap justify-center gap-2">
+                {activeChecked === undefined && (
+                  <button
+                    type="button"
+                    onClick={handleCheckCurrent}
+                    className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                  >
+                    Kiểm tra đáp án
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopAllSpeech();
+                    setShowConfirmComplete(true);
+                  }}
+                  className="rounded-xl bg-emerald-500 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                >
+                  Hoàn thành
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </main>
+        )}
+
+        {/* Modal xác nhận hoàn thành */}
+        {showConfirmComplete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
+            <div className={cardSurface + ' w-full max-w-md p-6'}>
+              <h3 className="text-lg font-extrabold">Xác nhận hoàn thành</h3>
+
+              <div
+                className={`mt-3 rounded-xl p-3 text-sm font-semibold ${
+                  isNight ? 'bg-[#0B132B] text-slate-200' : 'bg-amber-50 text-slate-800'
+                }`}
+              >
+                Đã trả lời:{' '}
+                <strong className={isNight ? 'text-emerald-300' : 'text-emerald-700'}>
+                  {answeredCount}/{totalQuestions}
+                </strong>
+              </div>
+
+              {unansweredIndices.length > 0 ? (
+                <div
+                  className={`mt-3 rounded-xl border p-3 ${
+                    isNight
+                      ? 'border-rose-400/50 bg-rose-500/15'
+                      : 'border-rose-300 bg-rose-50'
+                  }`}
+                >
+                  <p className="text-xs font-extrabold">
+                    Còn {unansweredIndices.length} câu chưa trả lời:
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {unansweredIndices.map((idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setShowConfirmComplete(false);
+                          setFinished(false);
+                          setCurrentIndex(idx);
+                        }}
+                        className="rounded-lg border border-rose-400 bg-rose-500 px-2.5 py-1 text-xs font-extrabold text-white hover:bg-rose-400"
+                      >
+                        Câu {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p
+                  className={`mt-3 text-xs font-bold ${
+                    isNight ? 'text-emerald-300' : 'text-emerald-700'
+                  }`}
+                >
+                  ✓ Đã trả lời đủ tất cả câu hỏi.
+                </p>
+              )}
+
+              <div className="mt-5 flex justify-center gap-2.5 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmComplete(false)}
+                  className={navBtnBase + ' px-4 py-2'}
+                >
+                  Quay lại
+                </button>
+                <button
+                  type="button"
+                  onClick={handleComplete}
+                  className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                >
+                  Hoàn thành
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
