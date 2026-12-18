@@ -6,7 +6,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { QuizQuestion, QuizRecord } from '@/lib/quiz-types';
 import { QuizEditorPanel } from '@/components/admin/QuizEditorPanel';
-
+import { AdminAccountButtons } from '@/components/admin/AdminAccountButtons';
 const SAMPLE_QUIZ_JSON = {
   title: 'Bộ đề mẫu Tin học & Tiếng Việt Tiểu học',
   description: 'File JSON mẫu gồm trắc nghiệm, đúng/sai, ghép nối, điền khuyết và tự luận.',
@@ -249,6 +249,7 @@ export default function AdminQuizzesPage() {
           <Link href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
             Trang học sinh
           </Link>
+          <AdminAccountButtons />
         </div>
       </div>
 

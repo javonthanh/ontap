@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { AttemptAnswerSummary, QuizAttempt, QuizRecord } from '@/lib/quiz-types';
 import { calcScore10 } from '@/lib/score-utils';
-
+import { AdminAccountButtons } from '@/components/admin/AdminAccountButtons';
 interface ScoreBucket {
   label: string;
   min: number;
@@ -270,7 +270,9 @@ const handleConfirmDeleteAttempt = async () => {
           <Link href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
             Trang học sinh
           </Link>
+          <AdminAccountButtons />
         </div>
+
       </div>
 
       {/* Bộ lọc */}
