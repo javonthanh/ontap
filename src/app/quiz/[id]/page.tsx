@@ -161,6 +161,8 @@ export default function QuizPracticePage() {
   const [expandedReview, setExpandedReview] = useState<Record<number, boolean>>({});
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
+  const [autoReadEnabled, setAutoReadEnabled] = useState(false);
+
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -174,6 +176,8 @@ export default function QuizPracticePage() {
 
   const badgeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const badgeTrackRef = useRef<HTMLDivElement | null>(null);
+  const lastSpokenKeyRef = useRef<string>('');
+  const sessionRunRef = useRef<number>(0);
 
   useEffect(() => {
     if (!id) return;
@@ -203,6 +207,11 @@ export default function QuizPracticePage() {
     return () => stopSpeaking();
   }, [id]);
 
+  const speakQuestionBundle = (q: ShuffledQuizQuestion, displayIndex: number) => {
+    const script = `${formatQuestionSpeech(q, displayIndex)}. ${formatOptionsSpeech(q)}`;
+    speakText(script);
+  };
+
   useEffect(() => {
     const el = badgeRefs.current[currentIndex];
     if (el) {
@@ -220,6 +229,21 @@ export default function QuizPracticePage() {
     setEssayActiveIdx(0);
   }, [currentIndex, started]);
 
+  useEffect(() => {
+    if (!started || finished) return;
+    const q = questions[currentIndex];
+    if (!q || !autoReadEnabled) return;
+
+    const alreadyAnswered = isQuestionAnswered(q, answers[currentIndex]);
+    if (alreadyAnswered) return;
+
+    const key = `${sessionRunRef.current}-${currentIndex}`;
+    if (lastSpokenKeyRef.current === key) return;
+    lastSpokenKeyRef.current = key;
+
+    speakQuestionBundle(q, currentIndex + 1);
+  }, [started, finished, autoReadEnabled, currentIndex, questions, answers]);
+
   const scrollBadges = (direction: 'left' | 'right') => {
     const track = badgeTrackRef.current;
     if (!track) return;
@@ -229,6 +253,8 @@ export default function QuizPracticePage() {
   const resetAndShuffle = () => {
     if (!localQuiz) return;
     stopSpeaking();
+    sessionRunRef.current += 1;
+    lastSpokenKeyRef.current = '';
     setQuestions(buildShuffledQuestions(localQuiz.questions ?? []));
     setCurrentIndex(0);
     setAnswers({});
@@ -239,6 +265,22 @@ export default function QuizPracticePage() {
     setSyncStatus('idle');
     setSyncMessage('');
     setStartMs(Date.now());
+  };
+
+  const handleToggleAutoRead = () => {
+    setAutoReadEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        stopSpeaking();
+      } else if (started && !finished) {
+        const q = questions[currentIndex];
+        if (q && !isQuestionAnswered(q, answers[currentIndex])) {
+          lastSpokenKeyRef.current = `${sessionRunRef.current}-${currentIndex}`;
+          speakQuestionBundle(q, currentIndex + 1);
+        }
+      }
+      return next;
+    });
   };
 
   const handleStart = () => {
@@ -356,7 +398,6 @@ export default function QuizPracticePage() {
   const activeChecked = checked[currentIndex];
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
 
-  // Từ điển gợi ý cho câu tự luận
   const essayDictionary = useMemo(() => {
     if (!activeQ || activeQ.type !== 'essay') return [];
     const pool = [...(activeQ.suggestionsPool ?? []), ...(activeQ.acceptedAnswers ?? [])];
@@ -370,7 +411,6 @@ export default function QuizPracticePage() {
     return [...starts, ...includes].slice(0, 8);
   }, [activeQ, activeAnswer]);
 
-  // Kéo thả điền khuyết
   const placeWordInBlank = (blankIdx: number, word: string, fromBlankIdx?: number) => {
     if (!activeQ || activeChecked !== undefined) return;
     const blankCount = (activeQ.blanks ?? []).length;
@@ -402,7 +442,6 @@ export default function QuizPracticePage() {
     setAnswers((prev) => ({ ...prev, [currentIndex]: currentArr }));
   };
 
-  // Kéo thả ghép nối
   const placeMatchRight = (pairIdx: number, rightValue: string, fromPairIdx?: number) => {
     if (!activeQ || activeChecked !== undefined) return;
     const currentMap = {
@@ -541,21 +580,37 @@ export default function QuizPracticePage() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-4 pb-24 pt-2">
-      {/* Menu điều hướng gọn */}
-      <nav className="flex items-center justify-between gap-2 border-b border-slate-200 py-2">
+      {/* Menu điều hướng dùng chung */}
+      <nav className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-2">
         <Link
           href="/"
           className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           ← Trang chủ
         </Link>
-        <button
-          type="button"
-          onClick={resetAndShuffle}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          ↻ Làm lại bài
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleAutoRead}
+            aria-pressed={autoReadEnabled}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              autoReadEnabled
+                ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-500'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {autoReadEnabled ? '🔊 Tự đọc: Bật' : '🔇 Tự đọc: Tắt'}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetAndShuffle}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            ↻ Làm lại bài
+          </button>
+        </div>
       </nav>
 
       {/* Thanh Badge cố định khi cuộn trang + 2 nút trượt trái/phải */}
@@ -716,27 +771,18 @@ export default function QuizPracticePage() {
       ) : (
         activeQ && (
           <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            {/* Đọc câu hỏi & đáp án */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            {/* Header câu hỏi + nút Đọc lại */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <span className="text-sm font-bold text-indigo-700">
                 Câu {currentIndex + 1}/{totalQuestions}
               </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => speakText(formatQuestionSpeech(activeQ, currentIndex + 1))}
-                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                >
-                  🔊 Đọc câu hỏi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => speakText(formatOptionsSpeech(activeQ))}
-                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                >
-                  🔊 Đọc đáp án
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => speakQuestionBundle(activeQ, currentIndex + 1)}
+                className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                🔊 Đọc lại
+              </button>
             </div>
 
             <h2 className="text-lg font-bold text-slate-900">{activeQ.question}</h2>
@@ -859,15 +905,8 @@ export default function QuizPracticePage() {
                         onDrop={(e) => {
                           e.preventDefault();
                           setDragOverSlot(null);
-                          if (
-                            dragPayload?.kind === 'matching' &&
-                            dragPayload.rightValue
-                          ) {
-                            placeMatchRight(
-                              pIdx,
-                              dragPayload.rightValue,
-                              dragPayload.fromPairIdx
-                            );
+                          if (dragPayload?.kind === 'matching' && dragPayload.rightValue) {
+                            placeMatchRight(pIdx, dragPayload.rightValue, dragPayload.fromPairIdx);
                           }
                           setDragPayload(null);
                         }}
@@ -1079,9 +1118,7 @@ export default function QuizPracticePage() {
                               setDragPayload(null);
                               setDragOverSlot(null);
                             }}
-                            onClick={() =>
-                              setSelectedWord((cur) => (cur === word ? null : word))
-                            }
+                            onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
                             className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
                               isSelected
                                 ? 'border-indigo-600 bg-indigo-600 text-white'
