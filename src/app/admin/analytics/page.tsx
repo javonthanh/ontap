@@ -260,7 +260,7 @@ const handleConfirmDeleteAttempt = async () => {
             Xem phổ điểm, tỉ lệ đúng từng câu và chi tiết bài làm của từng học sinh.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2">
           <Link
             href="/admin"
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
