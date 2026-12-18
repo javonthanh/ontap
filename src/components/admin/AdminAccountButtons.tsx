@@ -8,8 +8,9 @@ export function AdminAccountButtons() {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const [displayName, setDisplayName] = useState('Quản trị viên');
+  const [displayName, setDisplayName] = useState('Admin');
   const [userEmail, setUserEmail] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [openChangePw, setOpenChangePw] = useState(false);
@@ -29,8 +30,11 @@ export function AdminAccountButtons() {
         (user.user_metadata?.full_name as string | undefined) ||
         (user.user_metadata?.name as string | undefined) ||
         '';
+      const metaAvatar = (user.user_metadata?.avatar_url as string | undefined) || '';
+
       setUserEmail(email);
-      setDisplayName(metaName.trim() || email.split('@')[0] || 'Quản trị viên');
+      setDisplayName(metaName.trim() || email.split('@')[0] || 'Admin');
+      setAvatarUrl(metaAvatar.trim());
     })();
   }, []);
 
@@ -106,31 +110,58 @@ export function AdminAccountButtons() {
 
   return (
     <>
-      <div ref={menuRef} className="relative">
+      <div ref={menuRef} className="relative ml-auto shrink-0">
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50"
+          aria-label={`Tài khoản ${displayName}`}
+          title={userEmail ? `${displayName} (${userEmail})` : displayName}
+          className="group flex items-center gap-2 rounded-full border border-slate-300 bg-white p-1 pr-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-indigo-400 hover:bg-indigo-50/50"
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-extrabold text-white">
-            {initial}
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={displayName}
+              className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-indigo-500/20"
+            />
+          ) : (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-sky-500 text-xs font-extrabold text-white ring-2 ring-indigo-500/20">
+              {initial}
+            </span>
+          )}
+          <span className="hidden max-w-[130px] truncate text-xs font-bold md:inline">
+            {displayName}
           </span>
-          <span className="max-w-[140px] truncate">{displayName}</span>
           <span className="text-[10px] text-slate-500">{menuOpen ? '▲' : '▼'}</span>
         </button>
 
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+            className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
           >
-            <div className="border-b border-slate-100 bg-slate-50 px-3.5 py-2.5">
-              <div className="truncate text-xs font-extrabold text-slate-900">{displayName}</div>
-              {userEmail && (
-                <div className="truncate text-[11px] text-slate-500">{userEmail}</div>
+            <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50 px-3.5 py-3">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="h-10 w-10 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-sky-500 text-sm font-extrabold text-white">
+                  {initial}
+                </span>
               )}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-extrabold text-slate-900">
+                  {displayName}
+                </div>
+                {userEmail && (
+                  <div className="truncate text-[11px] text-slate-500">{userEmail}</div>
+                )}
+              </div>
             </div>
 
             <div className="p-1.5">
@@ -142,7 +173,7 @@ export function AdminAccountButtons() {
                   setMessage(null);
                   setOpenChangePw(true);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-violet-50 hover:text-violet-900"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-violet-50 hover:text-violet-900"
               >
                 <span>🔑</span>
                 <span>Đổi mật khẩu</span>
@@ -153,7 +184,7 @@ export function AdminAccountButtons() {
                 role="menuitem"
                 disabled={loggingOut}
                 onClick={handleLogout}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
               >
                 <span>🚪</span>
                 <span>{loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
