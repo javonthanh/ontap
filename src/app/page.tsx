@@ -89,28 +89,28 @@ export default function HomePage() {
   );
 
   const shellClass = isNight
-    ? 'min-h-screen bg-[#0B132B] text-slate-50 transition-colors duration-200'
-    : 'min-h-screen bg-gradient-to-b from-[#FFFBEB] via-[#FEF9E7] to-sky-50/60 text-slate-900 transition-colors duration-200';
+    ? 'min-h-screen bg-[#070D1F] text-slate-50 transition-colors duration-200'
+    : 'min-h-screen bg-gradient-to-b from-[#FFFBEB] via-[#F0F9FF] to-emerald-50/40 text-slate-900 transition-colors duration-200';
 
   const cardClass = isNight
-    ? 'rounded-2xl border border-indigo-400/35 bg-[#132043] shadow-lg'
-    : 'rounded-2xl border-2 border-sky-200/90 bg-white shadow-sm';
+    ? 'rounded-2xl border border-indigo-400/30 bg-[#111D3B] shadow-lg shadow-black/25'
+    : 'rounded-2xl border border-sky-200/90 bg-white/95 shadow-sm shadow-sky-900/5';
 
   const btnSecondary = isNight
-    ? 'flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-[#1C2E5C] text-xs font-bold text-slate-100 hover:bg-[#253B73]'
-    : 'flex items-center gap-1.5 rounded-xl border-2 border-sky-200 bg-white text-xs font-bold text-sky-950 hover:bg-sky-50';
+    ? 'flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/35 bg-[#192A54] text-xs font-bold text-slate-100 transition hover:border-amber-300/60 hover:bg-[#22386E]'
+    : 'flex items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-white text-xs font-bold text-sky-950 transition hover:border-sky-400 hover:bg-sky-50';
 
   return (
     <div className={shellClass}>
-      {/* Topbar gọn gàng trên mobile, đầy đủ trên desktop */}
+      {/* Topbar: mobile dùng nút biểu tượng gọn, desktop hiện đầy đủ */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur ${
-          isNight ? 'border-indigo-400/25 bg-[#0B132B]/90' : 'border-amber-200/80 bg-[#FFFBEB]/90'
+        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
+          isNight ? 'border-indigo-400/20 bg-[#070D1F]/90' : 'border-sky-200/80 bg-[#FFFBEB]/90'
         }`}
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-base text-white shadow-sm sm:h-10 sm:w-10 sm:text-lg">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-indigo-500 to-emerald-500 text-base text-white shadow-sm sm:h-10 sm:w-10 sm:text-lg">
               🎓
             </div>
             <div className="min-w-0">
@@ -122,7 +122,7 @@ export default function HomePage() {
                   isNight ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                Luyện tập tương tác · Lộ trình Tiểu học
+                Luyện tập Tiểu học
               </div>
             </div>
           </div>
@@ -134,7 +134,7 @@ export default function HomePage() {
               aria-pressed={isNight}
               aria-label={isNight ? 'Chuyển sang ban ngày' : 'Chuyển sang ban đêm'}
               title={isNight ? 'Ban ngày' : 'Ban đêm'}
-              className={`${btnSecondary} px-2.5 py-1.5 sm:px-3.5 sm:py-2`}
+              className={`${btnSecondary} h-9 w-9 p-0 sm:h-auto sm:w-auto sm:px-3.5 sm:py-2`}
             >
               <span>{isNight ? '☀️' : '🌙'}</span>
               <span className="hidden sm:inline">{isNight ? 'Ban ngày' : 'Ban đêm'}</span>
@@ -146,7 +146,7 @@ export default function HomePage() {
               onClick={handlePullFromCloud}
               aria-label="Tải bộ đề mới"
               title="Tải bộ đề mới"
-              className={`${btnSecondary} px-2.5 py-1.5 disabled:opacity-50 sm:px-3.5 sm:py-2`}
+              className={`${btnSecondary} h-9 w-9 p-0 disabled:opacity-50 sm:h-auto sm:w-auto sm:px-3.5 sm:py-2`}
             >
               <span>{syncing ? '⏳' : '☁️'}</span>
               <span className="hidden sm:inline">
@@ -158,7 +158,7 @@ export default function HomePage() {
               href="/attempts"
               aria-label="Thống kê bài làm"
               title="Thống kê bài làm"
-              className={`${btnSecondary} px-2.5 py-1.5 sm:px-3.5 sm:py-2`}
+              className={`${btnSecondary} h-9 w-9 p-0 sm:h-auto sm:w-auto sm:px-3.5 sm:py-2`}
             >
               <span>📊</span>
               <span className="hidden sm:inline">Thống kê</span>
@@ -166,9 +166,9 @@ export default function HomePage() {
 
             <Link
               href="/admin"
-              aria-label="Quản trị bộ đề"
-              title="Quản trị bộ đề"
-              className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-2.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-500 sm:px-3.5 sm:py-2"
+              aria-label="Quản trị"
+              title="Quản trị"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 text-xs font-extrabold text-white shadow-sm transition hover:from-sky-500 hover:to-indigo-500 sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2"
             >
               <span>⚙️</span>
               <span className="hidden sm:inline">Quản trị</span>
@@ -182,20 +182,19 @@ export default function HomePage() {
         <section
           className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 ${
             isNight
-              ? 'border-indigo-400/35 bg-gradient-to-r from-[#132043] via-[#182A58] to-[#1D356E]'
-              : 'border-sky-200 bg-gradient-to-r from-sky-500 via-indigo-600 to-violet-600 text-white shadow-md'
+              ? 'border-indigo-400/30 bg-gradient-to-br from-[#122044] via-[#172B5E] to-[#0F3D4C] shadow-xl shadow-black/30'
+              : 'border-sky-200 bg-gradient-to-br from-sky-500 via-indigo-600 to-teal-500 text-white shadow-md shadow-sky-900/10'
           }`}
         >
           <div className="relative z-10 max-w-2xl space-y-3">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">
-              ✨ Có giọng đọc, đổi màu từ &amp; kéo thả trực tiếp
+              ✨ Đọc to · Đổi màu từ · Kéo thả
             </span>
             <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">
-              Chọn bộ đề và bắt đầu chinh phục điểm 10
+              Chọn bộ đề và luyện tập ngay
             </h1>
             <p className={`text-xs sm:text-sm ${isNight ? 'text-slate-200' : 'text-sky-50'}`}>
-              Giao diện tương phản cao, hỗ trợ cỡ chữ lớn, chế độ ban ngày/ban đêm và lưu tiến độ
-              làm bài mượt mà.
+              Tự động lưu tiến độ, hỗ trợ chữ to và chế độ sáng/tối.
             </p>
 
             <div className="pt-2">
@@ -204,10 +203,10 @@ export default function HomePage() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm theo tên bộ đề, môn học, khối lớp..."
+                  placeholder="Tìm tên bộ đề, môn, khối..."
                   className={`w-full rounded-2xl border px-4 py-3 text-sm font-medium shadow-sm focus:outline-none ${
                     isNight
-                      ? 'border-indigo-300/40 bg-[#0B132B]/90 text-white placeholder:text-slate-400 focus:border-amber-400'
+                      ? 'border-indigo-300/35 bg-[#070D1F]/85 text-white placeholder:text-slate-400 focus:border-amber-300'
                       : 'border-white/40 bg-white text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-amber-300'
                   }`}
                 />
@@ -225,7 +224,9 @@ export default function HomePage() {
               </div>
               <div className="mt-0.5 text-2xl font-extrabold">{quizzes.length}</div>
             </div>
-            <span className="text-2xl">📚</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-xl">
+              📚
+            </span>
           </div>
 
           <div className={cardClass + ' flex items-center justify-between p-4'}>
@@ -235,7 +236,9 @@ export default function HomePage() {
               </div>
               <div className="mt-0.5 text-2xl font-extrabold">{totalQuestions}</div>
             </div>
-            <span className="text-2xl">🧩</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-xl">
+              🧩
+            </span>
           </div>
 
           <button
@@ -248,13 +251,15 @@ export default function HomePage() {
           >
             <div>
               <div className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
-                Chế độ hiển thị (bấm để đổi)
+                Giao diện (chạm để đổi)
               </div>
               <div className="mt-0.5 text-lg font-extrabold">
                 {isNight ? '🌙 Ban đêm' : '☀️ Ban ngày'}
               </div>
             </div>
-            <span className="text-2xl">{isNight ? '🌙' : '☀️'}</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/20 text-xl">
+              {isNight ? '🌙' : '☀️'}
+            </span>
           </button>
         </section>
 
@@ -290,9 +295,9 @@ export default function HomePage() {
           ) : filteredQuizzes.length === 0 ? (
             <div className={cardClass + ' space-y-3 p-10 text-center'}>
               <div className="text-4xl">📭</div>
-              <h3 className="text-base font-extrabold">Chưa có bộ đề phù hợp</h3>
+              <h3 className="text-base font-extrabold">Chưa có bộ đề</h3>
               <p className={`text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                Bấm <strong>Tải bộ đề mới</strong> từ máy chủ hoặc tạo bộ đề mới để bắt đầu.
+                Tải từ máy chủ hoặc tạo bộ đề mới.
               </p>
               <div className="flex justify-center gap-2 pt-1">
                 <button
@@ -328,7 +333,7 @@ export default function HomePage() {
                         <span
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
                             isNight
-                              ? 'bg-sky-500/25 text-sky-200'
+                              ? 'bg-sky-500/20 text-sky-200'
                               : 'bg-sky-100 text-sky-900'
                           }`}
                         >
@@ -361,7 +366,7 @@ export default function HomePage() {
                     <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-200/20 pt-4">
                       <Link
                         href={`/quiz/${quiz.id}`}
-                        className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-center text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400"
+                        className="flex-1 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-4 py-2.5 text-center text-xs font-extrabold text-slate-950 shadow-sm transition hover:from-emerald-300 hover:to-emerald-400"
                       >
                         ▶ Bắt đầu làm bài
                       </Link>
@@ -369,9 +374,9 @@ export default function HomePage() {
                         type="button"
                         onClick={() => handleDeleteLocal(quiz.id)}
                         title="Xóa khỏi máy"
-                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold ${
+                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                           isNight
-                            ? 'border-rose-400/40 text-rose-300 hover:bg-rose-500/20'
+                            ? 'border-rose-400/35 text-rose-300 hover:bg-rose-500/20'
                             : 'border-rose-200 text-rose-600 hover:bg-rose-50'
                         }`}
                       >
