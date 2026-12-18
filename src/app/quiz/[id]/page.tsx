@@ -139,6 +139,46 @@ function isQuestionAnswered(q: ShuffledQuizQuestion, val: unknown): boolean {
   return false;
 }
 
+/** Hiển thị văn bản có tô màu từ đang đọc theo vị trí ký tự */
+function renderHighlightedText(
+  text: string,
+  range: { start: number; end: number } | null
+) {
+  if (!range || range.start >= text.length || range.end <= 0) {
+    return text;
+  }
+  const start = Math.max(0, range.start);
+  const end = Math.min(text.length, range.end);
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className="rounded bg-amber-300 px-0.5 text-slate-950 transition-colors duration-100">
+        {text.slice(start, end)}
+      </mark>
+      {text.slice(end)}
+    </>
+  );
+}
+
+/** Loại bỏ đúng số lần xuất hiện của các mục đã sử dụng khỏi kho */
+function getRemainingPool(pool: string[], used: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const u of used) {
+    const key = u.trim();
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return pool.filter((item) => {
+    const key = item.trim();
+    const remain = counts.get(key) ?? 0;
+    if (remain > 0) {
+      counts.set(key, remain - 1);
+      return false;
+    }
+    return true;
+  });
+}
+
 export default function QuizPracticePage() {
   const { id } = useParams<{ id: string }>();
   const [localQuiz, setLocalQuiz] = useState<QuizRecord | null>(null);
@@ -162,6 +202,8 @@ export default function QuizPracticePage() {
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const [autoReadEnabled, setAutoReadEnabled] = useState(false);
+  /** Vùng ký tự đang đọc trên câu hỏi (q.question) */
+  const [spokenRange, setSpokenRange] = useState<{ start: number; end: number } | null>(null);
 
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
@@ -207,9 +249,33 @@ export default function QuizPracticePage() {
     return () => stopSpeaking();
   }, [id]);
 
+  const stopAllSpeech = () => {
+    stopSpeaking();
+    setSpokenRange(null);
+  };
+
   const speakQuestionBundle = (q: ShuffledQuizQuestion, displayIndex: number) => {
-    const script = `${formatQuestionSpeech(q, displayIndex)}. ${formatOptionsSpeech(q)}`;
-    speakText(script);
+    const prefix = `Câu ${displayIndex}: `;
+    const qSpeech = formatQuestionSpeech(q, displayIndex);
+    const optSpeech = formatOptionsSpeech(q);
+    const fullScript = `${qSpeech}. ${optSpeech}`;
+    const qOffset = prefix.length;
+    const qEnd = qSpeech.length;
+
+    setSpokenRange(null);
+    speakText(fullScript, {
+      onWordBoundary: (charIndex, charLength) => {
+        if (charIndex >= qOffset && charIndex < qEnd) {
+          setSpokenRange({
+            start: charIndex - qOffset,
+            end: charIndex - qOffset + charLength,
+          });
+        } else {
+          setSpokenRange(null);
+        }
+      },
+      onEnd: () => setSpokenRange(null),
+    });
   };
 
   useEffect(() => {
@@ -227,6 +293,7 @@ export default function QuizPracticePage() {
     setDragOverSlot(null);
     setEssayOpen(false);
     setEssayActiveIdx(0);
+    setSpokenRange(null);
   }, [currentIndex, started]);
 
   useEffect(() => {
@@ -252,7 +319,7 @@ export default function QuizPracticePage() {
 
   const resetAndShuffle = () => {
     if (!localQuiz) return;
-    stopSpeaking();
+    stopAllSpeech();
     sessionRunRef.current += 1;
     lastSpokenKeyRef.current = '';
     setQuestions(buildShuffledQuestions(localQuiz.questions ?? []));
@@ -271,7 +338,7 @@ export default function QuizPracticePage() {
     setAutoReadEnabled((prev) => {
       const next = !prev;
       if (!next) {
-        stopSpeaking();
+        stopAllSpeech();
       } else if (started && !finished) {
         const q = questions[currentIndex];
         if (q && !isQuestionAnswered(q, answers[currentIndex])) {
@@ -323,7 +390,7 @@ export default function QuizPracticePage() {
   };
 
   const handleComplete = () => {
-    stopSpeaking();
+    stopAllSpeech();
     setShowConfirmComplete(false);
     const nextChecked: Record<number, boolean> = { ...checked };
     questions.forEach((q, idx) => {
@@ -397,6 +464,24 @@ export default function QuizPracticePage() {
   const activeAnswer = answers[currentIndex];
   const activeChecked = checked[currentIndex];
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
+
+  // Các đáp án còn lại trong kho (đáp án đã kéo lên sẽ không còn dưới kho)
+  const availableMatchRights = useMemo(() => {
+    if (!activeQ || activeQ.type !== 'matching') return [];
+    const pool = activeQ.shuffledRightOptions ?? [];
+    const mapVal = (activeAnswer && typeof activeAnswer === 'object'
+      ? activeAnswer
+      : {}) as Record<number, string>;
+    const used = Object.values(mapVal).filter(Boolean);
+    return getRemainingPool(pool, used);
+  }, [activeQ, activeAnswer]);
+
+  const availableFillWords = useMemo(() => {
+    if (!activeQ || activeQ.type !== 'drag_fill') return [];
+    const pool = activeQ.shuffledWordPool ?? [];
+    const used = Array.isArray(activeAnswer) ? (activeAnswer as string[]).filter(Boolean) : [];
+    return getRemainingPool(pool, used);
+  }, [activeQ, activeAnswer]);
 
   const essayDictionary = useMemo(() => {
     if (!activeQ || activeQ.type !== 'essay') return [];
@@ -651,7 +736,7 @@ export default function QuizPracticePage() {
                   }}
                   type="button"
                   onClick={() => {
-                    stopSpeaking();
+                    stopAllSpeech();
                     setFinished(false);
                     setCurrentIndex(idx);
                   }}
@@ -785,7 +870,10 @@ export default function QuizPracticePage() {
               </button>
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900">{activeQ.question}</h2>
+            {/* Nội dung câu hỏi có highlight từ đang đọc */}
+            <h2 className="text-lg font-bold leading-relaxed text-slate-900">
+              {renderHighlightedText(activeQ.question, spokenRange)}
+            </h2>
 
             {/* 1. Single */}
             {activeQ.type === 'single' && (
@@ -879,7 +967,7 @@ export default function QuizPracticePage() {
               </div>
             )}
 
-            {/* 4. Ghép nối kéo thả trực tiếp */}
+            {/* 4. Ghép nối kéo thả trực tiếp (ẩn đáp án đã kéo khỏi kho) */}
             {activeQ.type === 'matching' && (
               <div className="space-y-4">
                 <div className="space-y-2.5">
@@ -976,44 +1064,50 @@ export default function QuizPracticePage() {
                 {activeChecked === undefined && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <div className="mb-2 text-xs font-semibold text-slate-600">
-                      Kéo thẻ đáp án vào từng vế trái (hoặc chạm chọn thẻ rồi chạm vế trái):
+                      Kho đáp án ({availableMatchRights.length} thẻ còn lại):
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(activeQ.shuffledRightOptions ?? []).map((rightVal, rIdx) => {
-                        const isSelected = selectedMatchRight === rightVal;
-                        return (
-                          <button
-                            key={`${rightVal}-${rIdx}`}
-                            type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.effectAllowed = 'move';
-                              setDragPayload({ kind: 'matching', rightValue: rightVal });
-                            }}
-                            onDragEnd={() => {
-                              setDragPayload(null);
-                              setDragOverSlot(null);
-                            }}
-                            onClick={() =>
-                              setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
-                            }
-                            className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
-                              isSelected
-                                ? 'border-indigo-600 bg-indigo-600 text-white'
-                                : 'border-slate-300 bg-white text-slate-800 hover:border-indigo-400'
-                            }`}
-                          >
-                            ⋮⋮ {rightVal}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {availableMatchRights.length === 0 ? (
+                      <p className="text-xs italic text-slate-400">
+                        Tất cả đáp án đã được kéo vào cặp ghép. Bấm ✕ ở từng dòng để gỡ về kho.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {availableMatchRights.map((rightVal, rIdx) => {
+                          const isSelected = selectedMatchRight === rightVal;
+                          return (
+                            <button
+                              key={`${rightVal}-${rIdx}`}
+                              type="button"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = 'move';
+                                setDragPayload({ kind: 'matching', rightValue: rightVal });
+                              }}
+                              onDragEnd={() => {
+                                setDragPayload(null);
+                                setDragOverSlot(null);
+                              }}
+                              onClick={() =>
+                                setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
+                              }
+                              className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
+                                isSelected
+                                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                                  : 'border-slate-300 bg-white text-slate-800 hover:border-indigo-400'
+                              }`}
+                            >
+                              ⋮⋮ {rightVal}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             )}
 
-            {/* 5. Điền khuyết / Kéo thả trực tiếp */}
+            {/* 5. Điền khuyết / Kéo thả trực tiếp (ẩn từ đã kéo khỏi kho) */}
             {activeQ.type === 'drag_fill' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
@@ -1100,36 +1194,42 @@ export default function QuizPracticePage() {
                 {activeChecked === undefined && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <div className="mb-2 text-xs font-semibold text-slate-600">
-                      Kéo từ vào ô trống (hoặc chạm chọn từ rồi chạm ô trống):
+                      Kho từ gợi ý ({availableFillWords.length} từ còn lại):
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(activeQ.shuffledWordPool ?? []).map((word, wIdx) => {
-                        const isSelected = selectedWord === word;
-                        return (
-                          <button
-                            key={`${word}-${wIdx}`}
-                            type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.effectAllowed = 'move';
-                              setDragPayload({ kind: 'drag_fill', word });
-                            }}
-                            onDragEnd={() => {
-                              setDragPayload(null);
-                              setDragOverSlot(null);
-                            }}
-                            onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
-                            className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
-                              isSelected
-                                ? 'border-indigo-600 bg-indigo-600 text-white'
-                                : 'border-indigo-200 bg-white text-indigo-800 hover:border-indigo-400'
-                            }`}
-                          >
-                            ⋮⋮ {word}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {availableFillWords.length === 0 ? (
+                      <p className="text-xs italic text-slate-400">
+                        Tất cả từ đã được kéo vào ô trống. Bấm ✕ ở từng ô để trả về kho.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {availableFillWords.map((word, wIdx) => {
+                          const isSelected = selectedWord === word;
+                          return (
+                            <button
+                              key={`${word}-${wIdx}`}
+                              type="button"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = 'move';
+                                setDragPayload({ kind: 'drag_fill', word });
+                              }}
+                              onDragEnd={() => {
+                                setDragPayload(null);
+                                setDragOverSlot(null);
+                              }}
+                              onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
+                              className={`cursor-grab rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-xs transition active:cursor-grabbing ${
+                                isSelected
+                                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                                  : 'border-indigo-200 bg-white text-indigo-800 hover:border-indigo-400'
+                              }`}
+                            >
+                              ⋮⋮ {word}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1233,7 +1333,7 @@ export default function QuizPracticePage() {
                 type="button"
                 disabled={currentIndex === 0}
                 onClick={() => {
-                  stopSpeaking();
+                  stopAllSpeech();
                   setCurrentIndex((i) => Math.max(0, i - 1));
                 }}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
@@ -1244,7 +1344,7 @@ export default function QuizPracticePage() {
                 type="button"
                 disabled={currentIndex === totalQuestions - 1}
                 onClick={() => {
-                  stopSpeaking();
+                  stopAllSpeech();
                   setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
                 }}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
@@ -1266,7 +1366,7 @@ export default function QuizPracticePage() {
               <button
                 type="button"
                 onClick={() => {
-                  stopSpeaking();
+                  stopAllSpeech();
                   setShowConfirmComplete(true);
                 }}
                 className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"

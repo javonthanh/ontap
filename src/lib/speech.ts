@@ -2,23 +2,32 @@ import { ShuffledQuizQuestion } from "./local-quiz-storage";
 
 const OPTION_LABELS = ["A", "B", "C", "D"];
 
+export interface SpeakCallbacks {
+  onWordBoundary?: (charIndex: number, charLength: number) => void;
+  onEnd?: () => void;
+}
+
 export function stopSpeaking() {
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
 }
 
-export function speakText(text: string) {
+export function speakText(text: string, callbacks?: SpeakCallbacks) {
   if (
     typeof window === "undefined" ||
     !("speechSynthesis" in window) ||
     !text.trim()
-  )
+  ) {
+    callbacks?.onEnd?.();
     return;
+  }
+
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   const voices = window.speechSynthesis.getVoices();
   const viVoice = voices.find((v) => v.lang.toLowerCase().includes("vi"));
+
   if (viVoice) {
     utter.voice = viVoice;
     utter.lang = viVoice.lang;
@@ -26,6 +35,25 @@ export function speakText(text: string) {
     utter.lang = "vi-VN";
   }
   utter.rate = 1.0;
+
+  if (callbacks?.onWordBoundary) {
+    utter.onboundary = (event) => {
+      if (event.name === "word") {
+        const start = event.charIndex;
+        let len = event.charLength;
+        if (!len || len <= 0) {
+          const rest = text.slice(start);
+          const match = rest.match(/^\S+/);
+          len = match ? match[0].length : 1;
+        }
+        callbacks.onWordBoundary?.(start, len);
+      }
+    };
+  }
+
+  utter.onend = () => callbacks?.onEnd?.();
+  utter.onerror = () => callbacks?.onEnd?.();
+
   window.speechSynthesis.speak(utter);
 }
 
