@@ -21,8 +21,49 @@ import {
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 const PROFILE_STORAGE_KEY = 'study_app_student_profile_v1';
 const THEME_STORAGE_KEY = 'study_app_theme_mode_v1';
+const FONT_SCALE_STORAGE_KEY = 'study_app_font_scale_v1';
 
 type ThemeMode = 'day' | 'night';
+type FontScaleMode = 'normal' | 'large' | 'xlarge';
+
+const FONT_SCALE_ORDER: FontScaleMode[] = ['normal', 'large', 'xlarge'];
+
+const FONT_SCALE_STYLES: Record<
+  FontScaleMode,
+  {
+    buttonLabel: string;
+    questionText: string;
+    optionText: string;
+    inputText: string;
+    chipText: string;
+    feedbackText: string;
+  }
+> = {
+  normal: {
+    buttonLabel: 'A+ Chuẩn',
+    questionText: 'text-lg sm:text-xl leading-relaxed',
+    optionText: 'text-sm leading-snug',
+    inputText: 'text-sm',
+    chipText: 'text-xs sm:text-sm',
+    feedbackText: 'text-sm',
+  },
+  large: {
+    buttonLabel: 'A+ Lớn',
+    questionText: 'text-xl sm:text-2xl leading-relaxed',
+    optionText: 'text-base sm:text-lg leading-snug',
+    inputText: 'text-base',
+    chipText: 'text-sm sm:text-base',
+    feedbackText: 'text-base',
+  },
+  xlarge: {
+    buttonLabel: 'A+ Rất lớn',
+    questionText: 'text-2xl sm:text-3xl leading-relaxed',
+    optionText: 'text-lg sm:text-xl leading-snug',
+    inputText: 'text-lg',
+    chipText: 'text-base sm:text-lg',
+    feedbackText: 'text-lg',
+  },
+};
 
 interface SavedStudentProfile {
   studentName: string;
@@ -191,6 +232,9 @@ export default function QuizPracticePage() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('day');
   const isNight = themeMode === 'night';
 
+  const [fontScale, setFontScale] = useState<FontScaleMode>('normal');
+  const fontCfg = FONT_SCALE_STYLES[fontScale];
+
   const [studentName, setStudentName] = useState('');
   const [studentCode, setStudentCode] = useState('');
   const [schoolName, setSchoolName] = useState('');
@@ -209,6 +253,7 @@ export default function QuizPracticePage() {
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const [autoReadEnabled, setAutoReadEnabled] = useState(false);
+  const [mutedQuestions, setMutedQuestions] = useState<Record<number, boolean>>({});
   const [spokenRange, setSpokenRange] = useState<{ start: number; end: number } | null>(null);
 
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
@@ -234,6 +279,11 @@ export default function QuizPracticePage() {
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === 'night' || savedTheme === 'day') {
         setThemeMode(savedTheme);
+      }
+
+      const savedFont = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+      if (savedFont === 'normal' || savedFont === 'large' || savedFont === 'xlarge') {
+        setFontScale(savedFont);
       }
 
       const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
@@ -265,6 +315,18 @@ export default function QuizPracticePage() {
       const next: ThemeMode = prev === 'day' ? 'night' : 'day';
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Bỏ qua lỗi ghi localStorage
+      }
+      return next;
+    });
+  };
+
+  const cycleFontScale = () => {
+    setFontScale((prev) => {
+      const next = FONT_SCALE_ORDER[(FONT_SCALE_ORDER.indexOf(prev) + 1) % FONT_SCALE_ORDER.length];
+      try {
+        localStorage.setItem(FONT_SCALE_STORAGE_KEY, next);
       } catch {
         // Bỏ qua lỗi ghi localStorage
       }
@@ -322,7 +384,7 @@ export default function QuizPracticePage() {
   useEffect(() => {
     if (!started || finished) return;
     const q = questions[currentIndex];
-    if (!q || !autoReadEnabled) return;
+    if (!q || !autoReadEnabled || mutedQuestions[currentIndex]) return;
 
     const alreadyAnswered = isQuestionAnswered(q, answers[currentIndex]);
     if (alreadyAnswered) return;
@@ -332,7 +394,7 @@ export default function QuizPracticePage() {
     lastSpokenKeyRef.current = key;
 
     speakQuestionBundle(q, currentIndex + 1);
-  }, [started, finished, autoReadEnabled, currentIndex, questions, answers]);
+  }, [started, finished, autoReadEnabled, mutedQuestions, currentIndex, questions, answers]);
 
   const scrollBadges = (direction: 'left' | 'right') => {
     const track = badgeTrackRef.current;
@@ -349,6 +411,7 @@ export default function QuizPracticePage() {
     setCurrentIndex(0);
     setAnswers({});
     setChecked({});
+    setMutedQuestions({});
     setExpandedReview({});
     setFinished(false);
     setShowConfirmComplete(false);
@@ -362,7 +425,7 @@ export default function QuizPracticePage() {
       const next = !prev;
       if (!next) {
         stopAllSpeech();
-      } else if (started && !finished) {
+      } else if (started && !finished && !mutedQuestions[currentIndex]) {
         const q = questions[currentIndex];
         if (q && !isQuestionAnswered(q, answers[currentIndex])) {
           lastSpokenKeyRef.current = `${sessionRunRef.current}-${currentIndex}`;
@@ -487,6 +550,19 @@ export default function QuizPracticePage() {
   const activeAnswer = answers[currentIndex];
   const activeChecked = checked[currentIndex];
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
+  const isCurrentMuted = Boolean(mutedQuestions[currentIndex]);
+
+  const handleToggleCurrentRead = () => {
+    if (!activeQ) return;
+    if (!isCurrentMuted) {
+      setMutedQuestions((prev) => ({ ...prev, [currentIndex]: true }));
+      stopAllSpeech();
+    } else {
+      setMutedQuestions((prev) => ({ ...prev, [currentIndex]: false }));
+      lastSpokenKeyRef.current = `${sessionRunRef.current}-${currentIndex}`;
+      speakQuestionBundle(activeQ, currentIndex + 1);
+    }
+  };
 
   const availableMatchRights = useMemo(() => {
     if (!activeQ || activeQ.type !== 'matching') return [];
@@ -586,7 +662,6 @@ export default function QuizPracticePage() {
     setAnswers((prev) => ({ ...prev, [currentIndex]: currentMap }));
   };
 
-  // Bảng màu tương phản cao, sinh động cho học sinh tiểu học
   const shellBg = isNight
     ? 'min-h-screen bg-[#0B132B] text-slate-50'
     : 'min-h-screen bg-[#FFFBEB] text-slate-900';
@@ -600,8 +675,8 @@ export default function QuizPracticePage() {
     : 'rounded-xl border-2 border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-50';
 
   const inputClass = isNight
-    ? 'w-full rounded-xl border border-indigo-400/40 bg-[#0B132B] px-3.5 py-2.5 text-sm text-slate-50 placeholder:text-slate-400 focus:border-amber-400 focus:outline-none'
-    : 'w-full rounded-xl border-2 border-sky-200 bg-amber-50/40 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none';
+    ? 'w-full rounded-xl border border-indigo-400/40 bg-[#0B132B] px-3.5 py-2.5 text-slate-50 placeholder:text-slate-400 focus:border-amber-400 focus:outline-none'
+    : 'w-full rounded-xl border-2 border-sky-200 bg-amber-50/40 px-3.5 py-2.5 text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none';
 
   const poolBoxClass = isNight
     ? 'rounded-xl border border-indigo-400/35 bg-[#0F1A38] p-3.5'
@@ -652,11 +727,7 @@ export default function QuizPracticePage() {
               >
                 ✨ Góc luyện tập
               </span>
-              <button
-                type="button"
-                onClick={toggleThemeMode}
-                className={navBtnBase}
-              >
+              <button type="button" onClick={toggleThemeMode} className={navBtnBase}>
                 {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
               </button>
             </div>
@@ -670,7 +741,7 @@ export default function QuizPracticePage() {
                   placeholder="Nguyễn Văn An"
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
-                  className={inputClass}
+                  className={inputClass + ' text-sm'}
                 />
               </div>
 
@@ -681,7 +752,7 @@ export default function QuizPracticePage() {
                   placeholder="HS001"
                   value={studentCode}
                   onChange={(e) => setStudentCode(e.target.value.toUpperCase())}
-                  className={inputClass + ' uppercase'}
+                  className={inputClass + ' text-sm uppercase'}
                 />
               </div>
 
@@ -692,7 +763,7 @@ export default function QuizPracticePage() {
                   placeholder="TH Lê Văn Tám"
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
-                  className={inputClass}
+                  className={inputClass + ' text-sm'}
                 />
               </div>
 
@@ -703,7 +774,7 @@ export default function QuizPracticePage() {
                   placeholder="3A1"
                   value={className}
                   onChange={(e) => setClassName(e.target.value)}
-                  className={inputClass}
+                  className={inputClass + ' text-sm'}
                 />
               </div>
 
@@ -774,6 +845,21 @@ export default function QuizPracticePage() {
               }`}
             >
               {autoReadEnabled ? '🔊 Tự đọc: Bật' : '🔇 Tự đọc: Tắt'}
+            </button>
+
+            <button
+              type="button"
+              onClick={cycleFontScale}
+              title="Đổi cỡ chữ (Chuẩn → Lớn → Rất lớn)"
+              className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold transition ${
+                fontScale !== 'normal'
+                  ? isNight
+                    ? 'border-sky-400 bg-sky-500/30 text-sky-100 hover:bg-sky-500/40'
+                    : 'border-sky-500 bg-sky-100 text-sky-950 hover:bg-sky-200'
+                  : navBtnBase
+              }`}
+            >
+              {fontCfg.buttonLabel}
             </button>
 
             <button type="button" onClick={resetAndShuffle} className={navBtnBase}>
@@ -933,7 +1019,7 @@ export default function QuizPracticePage() {
                       onClick={() => toggleReviewItem(idx)}
                       className="flex w-full items-center justify-between gap-3 text-left"
                     >
-                      <span className="text-sm font-bold">
+                      <span className={`${fontCfg.optionText} font-bold`}>
                         Câu {idx + 1}: {q.question}
                       </span>
                       <div className="flex shrink-0 items-center gap-2">
@@ -952,7 +1038,7 @@ export default function QuizPracticePage() {
 
                     {isOpen && (
                       <div
-                        className={`mt-2.5 space-y-1 rounded-xl p-3 text-xs ${
+                        className={`mt-2.5 space-y-1 rounded-xl p-3 ${fontCfg.feedbackText} ${
                           isNight ? 'bg-[#0B132B] text-slate-200' : 'bg-amber-50 text-slate-800'
                         }`}
                       >
@@ -977,9 +1063,9 @@ export default function QuizPracticePage() {
         ) : (
           activeQ && (
             <section className={cardSurface + ' space-y-4 p-5'}>
-              {/* Header câu hỏi + nút Đọc lại */}
+              {/* Header câu hỏi + bật/tắt đọc riêng + Đọc lại */}
               <div
-                className={`flex items-center justify-between gap-2 border-b pb-3 ${
+                className={`flex flex-wrap items-center justify-between gap-2 border-b pb-3 ${
                   isNight ? 'border-indigo-400/25' : 'border-amber-200'
                 }`}
               >
@@ -990,17 +1076,39 @@ export default function QuizPracticePage() {
                 >
                   Câu {currentIndex + 1}/{totalQuestions}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => speakQuestionBundle(activeQ, currentIndex + 1)}
-                  className={navBtnBase}
-                >
-                  🔊 Đọc lại
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleCurrentRead}
+                    aria-pressed={isCurrentMuted}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      isCurrentMuted
+                        ? isNight
+                          ? 'border-rose-400/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                          : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                        : navBtnBase
+                    }`}
+                  >
+                    {isCurrentMuted ? '🔇 Đã tắt câu này' : '🔕 Tắt đọc câu'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMutedQuestions((prev) => ({ ...prev, [currentIndex]: false }));
+                      lastSpokenKeyRef.current = `${sessionRunRef.current}-${currentIndex}`;
+                      speakQuestionBundle(activeQ, currentIndex + 1);
+                    }}
+                    className={navBtnBase}
+                  >
+                    🔊 Đọc lại
+                  </button>
+                </div>
               </div>
 
               {/* Nội dung câu hỏi có highlight từ đang đọc */}
-              <h2 className="text-lg font-extrabold leading-relaxed sm:text-xl">
+              <h2 className={`${fontCfg.questionText} font-extrabold`}>
                 {renderHighlightedText(activeQ.question, spokenRange, isNight)}
               </h2>
 
@@ -1026,7 +1134,7 @@ export default function QuizPracticePage() {
                         type="button"
                         disabled={activeChecked !== undefined}
                         onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: idx }))}
-                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left text-sm transition ${stateClass}`}
+                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left transition ${fontCfg.optionText} ${stateClass}`}
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
@@ -1067,7 +1175,7 @@ export default function QuizPracticePage() {
                           const next = picked ? arr.filter((i) => i !== idx) : [...arr, idx].sort();
                           setAnswers((p) => ({ ...p, [currentIndex]: next }));
                         }}
-                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left text-sm ${stateClass}`}
+                        className={`flex w-full items-center gap-3 rounded-xl border-2 p-3.5 text-left ${fontCfg.optionText} ${stateClass}`}
                       >
                         <input
                           type="checkbox"
@@ -1095,7 +1203,7 @@ export default function QuizPracticePage() {
                       type="button"
                       disabled={activeChecked !== undefined}
                       onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: item.val }))}
-                      className={`rounded-xl border-2 p-4 text-sm font-extrabold ${
+                      className={`rounded-xl border-2 p-4 font-extrabold ${fontCfg.optionText} ${
                         activeChecked !== undefined && activeQ.correctBool === item.val
                           ? 'border-emerald-500 bg-emerald-500/20'
                           : activeAnswer === item.val
@@ -1161,7 +1269,9 @@ export default function QuizPracticePage() {
                               : 'border-sky-200 bg-sky-50/40'
                           }`}
                         >
-                          <div className="text-sm font-bold sm:col-span-5">{pair.left}</div>
+                          <div className={`${fontCfg.chipText} font-bold sm:col-span-5`}>
+                            {pair.left}
+                          </div>
                           <div className="text-center text-xs font-extrabold text-amber-400 sm:col-span-1">
                             →
                           </div>
@@ -1181,7 +1291,7 @@ export default function QuizPracticePage() {
                                   setDragPayload(null);
                                   setDragOverSlot(null);
                                 }}
-                                className={`flex flex-1 cursor-grab items-center justify-between rounded-lg border px-3 py-2 text-sm font-bold active:cursor-grabbing ${
+                                className={`flex flex-1 cursor-grab items-center justify-between rounded-lg border px-3 py-2 font-bold active:cursor-grabbing ${fontCfg.chipText} ${
                                   isNight
                                     ? 'border-amber-400/60 bg-[#1C2E5C] text-amber-200'
                                     : 'border-sky-400 bg-white text-sky-950'
@@ -1248,7 +1358,7 @@ export default function QuizPracticePage() {
                                 onClick={() =>
                                   setSelectedMatchRight((cur) => (cur === rightVal ? null : rightVal))
                                 }
-                                className={`cursor-grab rounded-xl border px-3 py-1.5 text-xs font-bold transition active:cursor-grabbing ${
+                                className={`cursor-grab rounded-xl border px-3 py-1.5 font-bold transition active:cursor-grabbing ${fontCfg.chipText} ${
                                   isSelected
                                     ? 'border-amber-400 bg-amber-400 text-slate-950'
                                     : isNight
@@ -1307,7 +1417,7 @@ export default function QuizPracticePage() {
                               placeWordInBlank(bIdx, selectedWord);
                             }
                           }}
-                          className={`flex min-h-[42px] min-w-[130px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-1.5 text-sm transition ${
+                          className={`flex min-h-[42px] min-w-[130px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-1.5 transition ${fontCfg.chipText} ${
                             isOver
                               ? 'border-amber-400 bg-amber-400/20 ring-2 ring-amber-300'
                               : val
@@ -1388,7 +1498,7 @@ export default function QuizPracticePage() {
                                   setDragOverSlot(null);
                                 }}
                                 onClick={() => setSelectedWord((cur) => (cur === word ? null : word))}
-                                className={`cursor-grab rounded-xl border px-3 py-1.5 text-xs font-bold transition active:cursor-grabbing ${
+                                className={`cursor-grab rounded-xl border px-3 py-1.5 font-bold transition active:cursor-grabbing ${fontCfg.chipText} ${
                                   isSelected
                                     ? 'border-amber-400 bg-amber-400 text-slate-950'
                                     : isNight
@@ -1443,7 +1553,7 @@ export default function QuizPracticePage() {
                       }
                     }}
                     placeholder={activeQ.hint ?? 'Gõ câu trả lời (có gợi ý từ điển)...'}
-                    className={inputClass}
+                    className={inputClass + ' ' + fontCfg.inputText}
                   />
 
                   {essayOpen && activeChecked === undefined && essayDictionary.length > 0 && (
@@ -1466,7 +1576,7 @@ export default function QuizPracticePage() {
                               setAnswers((p) => ({ ...p, [currentIndex]: word }));
                               setEssayOpen(false);
                             }}
-                            className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm ${
+                            className={`flex w-full items-center justify-between px-3.5 py-2 text-left ${fontCfg.inputText} ${
                               idx === essayActiveIdx
                                 ? isNight
                                   ? 'bg-amber-400/20 font-bold text-amber-200'
@@ -1488,7 +1598,7 @@ export default function QuizPracticePage() {
 
               {activeChecked !== undefined && activeGraded && (
                 <div
-                  className={`rounded-xl border-2 p-3.5 text-sm font-bold ${
+                  className={`rounded-xl border-2 p-3.5 font-bold ${fontCfg.feedbackText} ${
                     activeChecked
                       ? isNight
                         ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
