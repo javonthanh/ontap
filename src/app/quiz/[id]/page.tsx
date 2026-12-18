@@ -12,7 +12,6 @@ import {
   ShuffledQuizQuestion,
 } from '@/lib/local-quiz-storage';
 import {
-  formatOptionsSpeech,
   formatQuestionSpeech,
   speakText,
   stopSpeaking,
@@ -25,6 +24,18 @@ const FONT_SCALE_STORAGE_KEY = 'study_app_font_scale_v1';
 
 type ThemeMode = 'day' | 'night';
 type FontScaleMode = 'normal' | 'large' | 'xlarge';
+
+type SpokenTarget =
+  | { kind: 'question' }
+  | { kind: 'option'; index: number }
+  | { kind: 'pool'; index: number };
+
+interface SpeechSegment {
+  text: string;
+  start: number;
+  end: number;
+  target?: SpokenTarget;
+}
 
 const FONT_SCALE_ORDER: FontScaleMode[] = ['normal', 'large', 'xlarge'];
 
@@ -206,6 +217,55 @@ function renderHighlightedText(
   );
 }
 
+function buildQuestionSpeechSegments(
+  q: ShuffledQuizQuestion,
+  displayIndex: number
+): { script: string; segments: SpeechSegment[] } {
+  const segments: SpeechSegment[] = [];
+  let cursor = 0;
+
+  const pushSeg = (text: string, target?: SpokenTarget) => {
+    const start = cursor;
+    const end = start + text.length;
+    segments.push({ text, start, end, target });
+    cursor = end;
+  };
+
+  pushSeg(`Câu ${displayIndex}: `);
+  const cleanQ =
+    q.type === 'drag_fill' ? q.question.replace(/___+/g, ' chỗ trống ') : q.question;
+  pushSeg(cleanQ, { kind: 'question' });
+
+  if ((q.type === 'single' || q.type === 'multiple') && q.options?.length) {
+    q.options.forEach((opt, idx) => {
+      pushSeg(`. Đáp án ${OPTION_LABELS[idx]}: `);
+      pushSeg(opt, { kind: 'option', index: idx });
+    });
+  } else if (q.type === 'true_false') {
+    pushSeg('. Lựa chọn Đúng hoặc Sai.');
+  } else if (q.type === 'matching' && q.pairs?.length) {
+    pushSeg('. Ghép nối các mục: ');
+    q.pairs.forEach((p, idx) => {
+      if (idx > 0) pushSeg(', ');
+      pushSeg(p.left, { kind: 'option', index: idx });
+    });
+  } else if (q.type === 'drag_fill' && q.shuffledWordPool?.length) {
+    pushSeg('. Các từ khóa gợi ý: ');
+    q.shuffledWordPool.forEach((word, idx) => {
+      if (idx > 0) pushSeg(', ');
+      pushSeg(word, { kind: 'pool', index: idx });
+    });
+  }
+
+  return { script: segments.map((s) => s.text).join(''), segments };
+}
+
+function isSameSpokenTarget(a: SpokenTarget | null, b: SpokenTarget): boolean {
+  if (!a || a.kind !== b.kind) return false;
+  if (a.kind === 'question') return true;
+  return a.index === (b as { index: number }).index;
+}
+
 function getRemainingPool(pool: string[], used: string[]): string[] {
   const counts = new Map<string, number>();
   for (const u of used) {
@@ -254,6 +314,7 @@ export default function QuizPracticePage() {
 
   const [autoReadEnabled, setAutoReadEnabled] = useState(false);
   const [mutedQuestions, setMutedQuestions] = useState<Record<number, boolean>>({});
+  const [spokenTarget, setSpokenTarget] = useState<SpokenTarget | null>(null);
   const [spokenRange, setSpokenRange] = useState<{ start: number; end: number } | null>(null);
 
   const [dragPayload, setDragPayload] = useState<DragPayload | null>(null);
@@ -336,30 +397,34 @@ export default function QuizPracticePage() {
 
   const stopAllSpeech = () => {
     stopSpeaking();
+    setSpokenTarget(null);
     setSpokenRange(null);
   };
 
   const speakQuestionBundle = (q: ShuffledQuizQuestion, displayIndex: number) => {
-    const prefix = `Câu ${displayIndex}: `;
-    const qSpeech = formatQuestionSpeech(q, displayIndex);
-    const optSpeech = formatOptionsSpeech(q);
-    const fullScript = `${qSpeech}. ${optSpeech}`;
-    const qOffset = prefix.length;
-    const qEnd = qSpeech.length;
+    const { script, segments } = buildQuestionSpeechSegments(q, displayIndex);
 
+    setSpokenTarget(null);
     setSpokenRange(null);
-    speakText(fullScript, {
+
+    speakText(script, {
       onWordBoundary: (charIndex, charLength) => {
-        if (charIndex >= qOffset && charIndex < qEnd) {
-          setSpokenRange({
-            start: charIndex - qOffset,
-            end: charIndex - qOffset + charLength,
-          });
-        } else {
+        const seg = segments.find((s) => charIndex >= s.start && charIndex < s.end);
+        if (!seg || !seg.target) {
+          setSpokenTarget(null);
           setSpokenRange(null);
+          return;
         }
+        setSpokenTarget(seg.target);
+        setSpokenRange({
+          start: charIndex - seg.start,
+          end: Math.min(seg.text.length, charIndex - seg.start + charLength),
+        });
       },
-      onEnd: () => setSpokenRange(null),
+      onEnd: () => {
+        setSpokenTarget(null);
+        setSpokenRange(null);
+      },
     });
   };
 
@@ -378,6 +443,7 @@ export default function QuizPracticePage() {
     setDragOverSlot(null);
     setEssayOpen(false);
     setEssayActiveIdx(0);
+    setSpokenTarget(null);
     setSpokenRange(null);
   }, [currentIndex, started]);
 
@@ -681,6 +747,10 @@ export default function QuizPracticePage() {
   const poolBoxClass = isNight
     ? 'rounded-xl border border-indigo-400/35 bg-[#0F1A38] p-3.5'
     : 'rounded-xl border-2 border-amber-200 bg-amber-50/70 p-3.5';
+
+  const speakingOptionClass = isNight
+    ? 'border-amber-400 bg-amber-400/20 text-amber-100 ring-2 ring-amber-400/60'
+    : 'border-amber-500 bg-amber-100/90 text-amber-950 ring-2 ring-amber-400/70';
 
   if (missingLocal) {
     return (
@@ -1109,7 +1179,11 @@ export default function QuizPracticePage() {
 
               {/* Nội dung câu hỏi có highlight từ đang đọc */}
               <h2 className={`${fontCfg.questionText} font-extrabold`}>
-                {renderHighlightedText(activeQ.question, spokenRange, isNight)}
+                {renderHighlightedText(
+                  activeQ.question,
+                  spokenTarget?.kind === 'question' ? spokenRange : null,
+                  isNight
+                )}
               </h2>
 
               {/* 1. Single */}
@@ -1118,12 +1192,18 @@ export default function QuizPracticePage() {
                   {(activeQ.options ?? []).map((opt, idx) => {
                     const picked = activeAnswer === idx;
                     const isCorrectOpt = activeChecked !== undefined && activeQ.correctIndex === idx;
+                    const isSpeakingOpt = isSameSpokenTarget(spokenTarget, {
+                      kind: 'option',
+                      index: idx,
+                    });
                     const stateClass = isCorrectOpt
                       ? 'border-emerald-500 bg-emerald-500/20 font-bold'
                       : picked
                       ? activeChecked === false
                         ? 'border-rose-500 bg-rose-500/20 font-bold'
                         : 'border-sky-500 bg-sky-500/20 font-bold'
+                      : isSpeakingOpt
+                      ? speakingOptionClass + ' font-bold'
                       : isNight
                       ? 'border-indigo-400/30 bg-[#0F1A38] hover:border-amber-400/70'
                       : 'border-sky-200 bg-amber-50/40 hover:border-sky-400 hover:bg-sky-50/70';
@@ -1138,12 +1218,18 @@ export default function QuizPracticePage() {
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
-                            isNight ? 'bg-indigo-500/30 text-amber-300' : 'bg-sky-100 text-sky-900'
+                            isSpeakingOpt
+                              ? 'bg-amber-400 text-slate-950'
+                              : isNight
+                              ? 'bg-indigo-500/30 text-amber-300'
+                              : 'bg-sky-100 text-sky-900'
                           }`}
                         >
                           {OPTION_LABELS[idx]}
                         </span>
-                        <span>{opt}</span>
+                        <span>
+                          {renderHighlightedText(opt, isSpeakingOpt ? spokenRange : null, isNight)}
+                        </span>
                       </button>
                     );
                   })}
@@ -1158,10 +1244,16 @@ export default function QuizPracticePage() {
                     const picked = arr.includes(idx);
                     const isRight =
                       activeChecked !== undefined && (activeQ.correctIndices ?? []).includes(idx);
+                    const isSpeakingOpt = isSameSpokenTarget(spokenTarget, {
+                      kind: 'option',
+                      index: idx,
+                    });
                     const stateClass = isRight
                       ? 'border-emerald-500 bg-emerald-500/20 font-bold'
                       : picked
                       ? 'border-sky-500 bg-sky-500/20 font-bold'
+                      : isSpeakingOpt
+                      ? speakingOptionClass + ' font-bold'
                       : isNight
                       ? 'border-indigo-400/30 bg-[#0F1A38]'
                       : 'border-sky-200 bg-amber-50/40';
@@ -1184,7 +1276,9 @@ export default function QuizPracticePage() {
                           className="h-4 w-4 accent-sky-500"
                         />
                         <span className="font-extrabold">{OPTION_LABELS[idx]}.</span>
-                        <span>{opt}</span>
+                        <span>
+                          {renderHighlightedText(opt, isSpeakingOpt ? spokenRange : null, isNight)}
+                        </span>
                       </button>
                     );
                   })}
@@ -1230,6 +1324,10 @@ export default function QuizPracticePage() {
                       const assigned = mapVal[pIdx] ?? '';
                       const slotKey = `match-${pIdx}`;
                       const isOver = dragOverSlot === slotKey;
+                      const isSpeakingPair = isSameSpokenTarget(spokenTarget, {
+                        kind: 'option',
+                        index: pIdx,
+                      });
 
                       return (
                         <div
@@ -1262,6 +1360,8 @@ export default function QuizPracticePage() {
                           className={`grid items-center gap-3 rounded-xl border-2 p-3 transition sm:grid-cols-12 ${
                             isOver
                               ? 'border-amber-400 bg-amber-400/15 ring-2 ring-amber-300'
+                              : isSpeakingPair
+                              ? speakingOptionClass
                               : selectedMatchRight
                               ? 'cursor-pointer border-dashed border-sky-400'
                               : isNight
@@ -1270,7 +1370,11 @@ export default function QuizPracticePage() {
                           }`}
                         >
                           <div className={`${fontCfg.chipText} font-bold sm:col-span-5`}>
-                            {pair.left}
+                            {renderHighlightedText(
+                              pair.left,
+                              isSpeakingPair ? spokenRange : null,
+                              isNight
+                            )}
                           </div>
                           <div className="text-center text-xs font-extrabold text-amber-400 sm:col-span-1">
                             →
@@ -1484,6 +1588,13 @@ export default function QuizPracticePage() {
                         <div className="flex flex-wrap gap-2">
                           {availableFillWords.map((word, wIdx) => {
                             const isSelected = selectedWord === word;
+                            const originalPoolIdx = (activeQ.shuffledWordPool ?? []).indexOf(word);
+                            const isSpeakingWord =
+                              originalPoolIdx >= 0 &&
+                              isSameSpokenTarget(spokenTarget, {
+                                kind: 'pool',
+                                index: originalPoolIdx,
+                              });
                             return (
                               <button
                                 key={`${word}-${wIdx}`}
@@ -1501,12 +1612,19 @@ export default function QuizPracticePage() {
                                 className={`cursor-grab rounded-xl border px-3 py-1.5 font-bold transition active:cursor-grabbing ${fontCfg.chipText} ${
                                   isSelected
                                     ? 'border-amber-400 bg-amber-400 text-slate-950'
+                                    : isSpeakingWord
+                                    ? speakingOptionClass
                                     : isNight
                                     ? 'border-indigo-400/40 bg-[#1C2E5C] text-amber-200 hover:border-amber-400'
                                     : 'border-sky-300 bg-white text-sky-900 hover:border-sky-500'
                                 }`}
                               >
-                                ⋮⋮ {word}
+                                ⋮⋮{' '}
+                                {renderHighlightedText(
+                                  word,
+                                  isSpeakingWord ? spokenRange : null,
+                                  isNight
+                                )}
                               </button>
                             );
                           })}
