@@ -139,39 +139,47 @@ export default function AdminAnalyticsPage() {
     setDeleteError('');
   };
 
-  const handleConfirmDeleteAttempt = async () => {
-    if (!deleteTarget) return;
-    if (inputCode.trim().toUpperCase() !== confirmCode) {
-      setDeleteError('Mã xác nhận chưa đúng. Vui lòng nhập lại chính xác.');
-      return;
+const handleConfirmDeleteAttempt = async () => {
+  if (!deleteTarget) return;
+  if (inputCode.trim().toUpperCase() !== confirmCode) {
+    setDeleteError('Mã xác nhận chưa đúng. Vui lòng nhập lại chính xác.');
+    return;
+  }
+
+  setDeleting(true);
+  setDeleteError('');
+
+  const { data: deletedRows, error } = await supabase
+    .from('quiz_attempts')
+    .delete()
+    .eq('id', deleteTarget.id)
+    .select('id');
+
+  setDeleting(false);
+
+  if (error) {
+    setDeleteError(`Xóa thất bại: ${error.message}`);
+    return;
+  }
+
+  if (!deletedRows || deletedRows.length === 0) {
+    setDeleteError(
+      'Database không xóa dòng nào (có thể thiếu quyền RLS DELETE hoặc sai id).'
+    );
+    return;
+  }
+
+  const deletedId = deleteTarget.id;
+  setAttempts((prev) => {
+    const next = prev.filter((item) => item.id !== deletedId);
+    if (selectedAttemptId === deletedId) {
+      setSelectedAttemptId(next[0]?.id ?? null);
     }
+    return next;
+  });
 
-    setDeleting(true);
-    setDeleteError('');
-
-    const { error } = await supabase
-      .from('quiz_attempts')
-      .delete()
-      .eq('id', deleteTarget.id);
-
-    setDeleting(false);
-
-    if (error) {
-      setDeleteError(`Xóa thất bại: ${error.message}`);
-      return;
-    }
-
-    setAttempts((prev) => {
-      const next = prev.filter((item) => item.id !== deleteTarget.id);
-      if (selectedAttemptId === deleteTarget.id) {
-        setSelectedAttemptId(next[0]?.id ?? null);
-      }
-      return next;
-    });
-
-    closeDeleteModal();
-  };
-
+  closeDeleteModal();
+};
   // 1. Phổ điểm thang 10
   const scoreDistribution = useMemo<ScoreBucket[]>(() => {
     const buckets: ScoreBucket[] = [
