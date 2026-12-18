@@ -752,10 +752,16 @@ if (typeof globalThis.$RefreshHelpers$ === 'object' && globalThis.$RefreshHelper
 __turbopack_context__.s([
     "buildShuffledQuestions",
     ()=>buildShuffledQuestions,
+    "deleteLocalQuizById",
+    ()=>deleteLocalQuizById,
     "getLocalQuizById",
     ()=>getLocalQuizById,
+    "getLocalQuizzes",
+    ()=>getLocalQuizzes,
     "getLocalQuizzesMap",
     ()=>getLocalQuizzesMap,
+    "saveLocalQuizzes",
+    ()=>saveLocalQuizzes,
     "saveQuizToLocal",
     ()=>saveQuizToLocal,
     "shuffleArray",
@@ -829,6 +835,36 @@ function buildShuffledQuestions(questions) {
         return item;
     });
     return shuffleArray(indexed);
+}
+function getLocalQuizzes() {
+    const map = getLocalQuizzesMap();
+    return Object.values(map).sort((a, b)=>{
+        const tA = Date.parse(a.created_at ?? a.syncedAt ?? "") || 0;
+        const tB = Date.parse(b.created_at ?? b.syncedAt ?? "") || 0;
+        return tB - tA;
+    });
+}
+function saveLocalQuizzes(quizzes) {
+    if ("TURBOPACK compile-time falsy", 0) //TURBOPACK unreachable
+    ;
+    const prevMap = getLocalQuizzesMap();
+    const nextMap = {};
+    const now = new Date().toISOString();
+    for (const quiz of quizzes){
+        nextMap[quiz.id] = {
+            ...quiz,
+            syncedAt: prevMap[quiz.id]?.syncedAt ?? now
+        };
+    }
+    localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify(nextMap));
+}
+function deleteLocalQuizById(id) {
+    if ("TURBOPACK compile-time falsy", 0) //TURBOPACK unreachable
+    ;
+    const map = getLocalQuizzesMap();
+    if (!(id in map)) return;
+    delete map[id];
+    localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify(map));
 }
 if (typeof globalThis.$RefreshHelpers$ === 'object' && globalThis.$RefreshHelpers !== null) {
     __turbopack_context__.k.registerExports(__turbopack_context__.m, globalThis.$RefreshHelpers$);

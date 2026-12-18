@@ -733,10 +733,16 @@ function HomePage() {
 __turbopack_context__.s([
     "buildShuffledQuestions",
     ()=>buildShuffledQuestions,
+    "deleteLocalQuizById",
+    ()=>deleteLocalQuizById,
     "getLocalQuizById",
     ()=>getLocalQuizById,
+    "getLocalQuizzes",
+    ()=>getLocalQuizzes,
     "getLocalQuizzesMap",
     ()=>getLocalQuizzesMap,
+    "saveLocalQuizzes",
+    ()=>saveLocalQuizzes,
     "saveQuizToLocal",
     ()=>saveQuizToLocal,
     "shuffleArray",
@@ -801,6 +807,29 @@ function buildShuffledQuestions(questions) {
         return item;
     });
     return shuffleArray(indexed);
+}
+function getLocalQuizzes() {
+    const map = getLocalQuizzesMap();
+    return Object.values(map).sort((a, b)=>{
+        const tA = Date.parse(a.created_at ?? a.syncedAt ?? "") || 0;
+        const tB = Date.parse(b.created_at ?? b.syncedAt ?? "") || 0;
+        return tB - tA;
+    });
+}
+function saveLocalQuizzes(quizzes) {
+    if ("TURBOPACK compile-time truthy", 1) return;
+    //TURBOPACK unreachable
+    ;
+    const prevMap = undefined;
+    const nextMap = undefined;
+    const now = undefined;
+    const quiz = undefined;
+}
+function deleteLocalQuizById(id) {
+    if ("TURBOPACK compile-time truthy", 1) return;
+    //TURBOPACK unreachable
+    ;
+    const map = undefined;
 }
 }),"[project]/src/lib/supabase.ts [app-ssr] (ecmascript)",((__turbopack_context__) => {
 

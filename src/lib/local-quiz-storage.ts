@@ -96,3 +96,36 @@ export function buildShuffledQuestions(
 
   return shuffleArray(indexed);
 }
+
+export function getLocalQuizzes(): (QuizRecord & { syncedAt?: string })[] {
+  const map = getLocalQuizzesMap();
+  return Object.values(map).sort((a, b) => {
+    const tA = Date.parse(a.created_at ?? a.syncedAt ?? "") || 0;
+    const tB = Date.parse(b.created_at ?? b.syncedAt ?? "") || 0;
+    return tB - tA;
+  });
+}
+
+export function saveLocalQuizzes(quizzes: QuizRecord[]): void {
+  if (typeof window === "undefined") return;
+  const prevMap = getLocalQuizzesMap();
+  const nextMap: Record<string, QuizRecord & { syncedAt: string }> = {};
+  const now = new Date().toISOString();
+
+  for (const quiz of quizzes) {
+    nextMap[quiz.id] = {
+      ...quiz,
+      syncedAt: prevMap[quiz.id]?.syncedAt ?? now,
+    };
+  }
+
+  localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify(nextMap));
+}
+
+export function deleteLocalQuizById(id: string): void {
+  if (typeof window === "undefined") return;
+  const map = getLocalQuizzesMap();
+  if (!(id in map)) return;
+  delete map[id];
+  localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify(map));
+}
