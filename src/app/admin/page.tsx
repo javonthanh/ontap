@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { QuizRecord } from '@/lib/quiz-types';
+import { QuizQuestion, QuizRecord } from '@/lib/quiz-types';
 import { QuizEditorPanel } from '@/components/admin/QuizEditorPanel';
 
 const SAMPLE_QUIZ_JSON = {
@@ -57,8 +57,38 @@ const SAMPLE_QUIZ_JSON = {
   ],
 };
 
+function normalizeImportedQuiz(raw: unknown, fileName: string): QuizRecord {
+  const source =
+    raw && typeof raw === 'object' && 'quiz' in raw && (raw as { quiz?: unknown }).quiz
+      ? (raw as { quiz: Record<string, unknown> }).quiz
+      : (raw as Record<string, unknown>);
+
+  if (!source || typeof source !== 'object') {
+    throw new Error('Nội dung JSON không phải là đối tượng bộ đề hợp lệ.');
+  }
+
+  const rawQuestions = Array.isArray(source.questions) ? source.questions : [];
+  if (rawQuestions.length === 0) {
+    throw new Error('File JSON cần có ít nhất 1 câu hỏi trong mảng "questions".');
+  }
+
+  const fallbackTitle = fileName.replace(/\.json$/i, '').trim() || 'Bộ đề nhập từ JSON';
+  const questions = rawQuestions as QuizQuestion[];
+
+  return {
+    id: `quiz-${Date.now()}`,
+    title: typeof source.title === 'string' && source.title.trim() ? source.title.trim() : fallbackTitle,
+    description: typeof source.description === 'string' ? source.description : '',
+    class_target: typeof source.class_target === 'string' ? source.class_target : '',
+    time_limit: typeof source.time_limit === 'number' && Number.isFinite(source.time_limit) ? source.time_limit : 0,
+    is_published: typeof source.is_published === 'boolean' ? source.is_published : true,
+    questions,
+  };
+}
+
 export default function AdminQuizzesPage() {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
   const [editingQuiz, setEditingQuiz] = useState<QuizRecord | null>(null);
   const [viewingQuizId, setViewingQuizId] = useState<string | null>(null);
@@ -94,6 +124,23 @@ export default function AdminQuizzesPage() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportJsonChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const importedQuiz = normalizeImportedQuiz(parsed, file.name);
+      setViewingQuizId(null);
+      setEditingQuiz(importedQuiz);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không thể đọc file JSON.';
+      alert(`Import JSON thất bại: ${message}`);
+    }
   };
 
   const createNewQuiz = () => {
@@ -165,6 +212,20 @@ export default function AdminQuizzesPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportJsonChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100"
+          >
+            ↑ Import JSON
+          </button>
           <button
             type="button"
             onClick={handleDownloadSampleJson}
@@ -219,7 +280,7 @@ export default function AdminQuizzesPage() {
             <p className="text-sm text-slate-500">Đang tải danh sách bộ đề...</p>
           ) : visibleQuizzes.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-              Chưa có bộ đề nào. Bấm <strong>+ Tạo bộ đề mới</strong> để bắt đầu.
+              Chưa có bộ đề nào. Bấm <strong>+ Tạo bộ đề mới</strong> hoặc <strong>Import JSON</strong> để bắt đầu.
             </div>
           ) : (
             <div className="space-y-2.5">
