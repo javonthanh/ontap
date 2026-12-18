@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { AttemptAnswerSummary, QuizRecord } from '@/lib/quiz-types';
 import { calcScore10 } from '@/lib/score-utils';
@@ -128,6 +128,8 @@ export default function QuizPracticePage() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
 
+  const badgeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
   useEffect(() => {
     if (!id) return;
 
@@ -155,6 +157,17 @@ export default function QuizPracticePage() {
 
     return () => stopSpeaking();
   }, [id]);
+
+  useEffect(() => {
+    const el = badgeRefs.current[currentIndex];
+    if (el) {
+      el.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [currentIndex, started]);
 
   const resetAndShuffle = () => {
     if (!localQuiz) return;
@@ -426,11 +439,12 @@ export default function QuizPracticePage() {
         </div>
       </div>
 
-      {/* Thanh Tab Badge từng câu hỏi */}
+      {/* Thanh Tab Badge từng câu hỏi (trượt ngang trái/phải trên di động) */}
       <div className="rounded-xl border border-slate-200 bg-white p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
             Đã trả lời: <strong>{answeredCount}/{totalQuestions}</strong>
+            <span className="ml-1.5 text-slate-400 sm:hidden">• Vuốt trái/phải</span>
           </span>
           <div className="flex flex-wrap gap-3">
             <span>● Xám: Chưa trả lời</span>
@@ -439,7 +453,7 @@ export default function QuizPracticePage() {
             <span className="text-rose-600">✕ Đỏ: Sai</span>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1.5 snap-x snap-mandatory scroll-smooth sm:flex-wrap sm:overflow-visible sm:pb-0">
           {questions.map((q, idx) => {
             const isCurrent = idx === currentIndex && !finished;
             const checkState = checked[idx];
@@ -457,13 +471,16 @@ export default function QuizPracticePage() {
             return (
               <button
                 key={idx}
+                ref={(el) => {
+                  badgeRefs.current[idx] = el;
+                }}
                 type="button"
                 onClick={() => {
                   stopSpeaking();
                   setFinished(false);
                   setCurrentIndex(idx);
                 }}
-                className={`flex h-9 min-w-[2.4rem] items-center justify-center rounded-lg border px-2 text-xs font-bold transition ${badgeClass} ${
+                className={`flex h-9 min-w-[2.6rem] shrink-0 snap-center items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition sm:min-w-[2.4rem] sm:shrink ${badgeClass} ${
                   isCurrent ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
                 }`}
               >
