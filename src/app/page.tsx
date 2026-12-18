@@ -26,7 +26,7 @@ export default function HomePage() {
         setThemeMode(savedTheme);
       }
     } catch {
-      // Bỏ qua lỗi localStorage
+      // Bỏ qua lỗi đọc localStorage
     }
 
     const localData = getLocalQuizzes();
@@ -40,7 +40,7 @@ export default function HomePage() {
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
-        // Bỏ qua lỗi localStorage
+        // Bỏ qua lỗi ghi localStorage
       }
       return next;
     });
@@ -89,57 +89,89 @@ export default function HomePage() {
   );
 
   const shellClass = isNight
-    ? 'min-h-screen bg-[#0B132B] text-slate-50'
-    : 'min-h-screen bg-gradient-to-b from-[#FFFBEB] via-[#FEF9E7] to-sky-50/60 text-slate-900';
+    ? 'min-h-screen bg-[#0B132B] text-slate-50 transition-colors duration-200'
+    : 'min-h-screen bg-gradient-to-b from-[#FFFBEB] via-[#FEF9E7] to-sky-50/60 text-slate-900 transition-colors duration-200';
 
   const cardClass = isNight
     ? 'rounded-2xl border border-indigo-400/35 bg-[#132043] shadow-lg'
     : 'rounded-2xl border-2 border-sky-200/90 bg-white shadow-sm';
 
   const btnSecondary = isNight
-    ? 'rounded-xl border border-indigo-400/40 bg-[#1C2E5C] px-3.5 py-2 text-xs font-bold text-slate-100 hover:bg-[#253B73]'
-    : 'rounded-xl border-2 border-sky-200 bg-white px-3.5 py-2 text-xs font-bold text-sky-950 hover:bg-sky-50';
+    ? 'flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-[#1C2E5C] text-xs font-bold text-slate-100 hover:bg-[#253B73]'
+    : 'flex items-center gap-1.5 rounded-xl border-2 border-sky-200 bg-white text-xs font-bold text-sky-950 hover:bg-sky-50';
 
   return (
     <div className={shellClass}>
-      {/* Topbar */}
+      {/* Topbar gọn gàng trên mobile, đầy đủ trên desktop */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur ${
           isNight ? 'border-indigo-400/25 bg-[#0B132B]/90' : 'border-amber-200/80 bg-[#FFFBEB]/90'
         }`}
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-lg text-white shadow-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-base text-white shadow-sm sm:h-10 sm:w-10 sm:text-lg">
               🎓
             </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight sm:text-base">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-extrabold tracking-tight sm:text-base">
                 Học Vui Mỗi Ngày
               </div>
-              <div className={`text-[11px] ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+              <div
+                className={`hidden truncate text-[11px] sm:block ${
+                  isNight ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
                 Luyện tập tương tác · Lộ trình Tiểu học
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={toggleTheme} className={btnSecondary}>
-              {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-pressed={isNight}
+              aria-label={isNight ? 'Chuyển sang ban ngày' : 'Chuyển sang ban đêm'}
+              title={isNight ? 'Ban ngày' : 'Ban đêm'}
+              className={`${btnSecondary} px-2.5 py-1.5 sm:px-3.5 sm:py-2`}
+            >
+              <span>{isNight ? '☀️' : '🌙'}</span>
+              <span className="hidden sm:inline">{isNight ? 'Ban ngày' : 'Ban đêm'}</span>
             </button>
+
             <button
               type="button"
               disabled={syncing}
               onClick={handlePullFromCloud}
-              className={btnSecondary + ' disabled:opacity-50'}
+              aria-label="Tải bộ đề mới"
+              title="Tải bộ đề mới"
+              className={`${btnSecondary} px-2.5 py-1.5 disabled:opacity-50 sm:px-3.5 sm:py-2`}
             >
-              {syncing ? '⏳ Đang tải...' : '☁️ Tải bộ đề mới'}
+              <span>{syncing ? '⏳' : '☁️'}</span>
+              <span className="hidden sm:inline">
+                {syncing ? 'Đang tải...' : 'Tải bộ đề mới'}
+              </span>
             </button>
+
+            <Link
+              href="/attempts"
+              aria-label="Thống kê bài làm"
+              title="Thống kê bài làm"
+              className={`${btnSecondary} px-2.5 py-1.5 sm:px-3.5 sm:py-2`}
+            >
+              <span>📊</span>
+              <span className="hidden sm:inline">Thống kê</span>
+            </Link>
+
             <Link
               href="/admin"
-              className="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-sky-500"
+              aria-label="Quản trị bộ đề"
+              title="Quản trị bộ đề"
+              className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-2.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-500 sm:px-3.5 sm:py-2"
             >
-              + Soạn bộ đề
+              <span>⚙️</span>
+              <span className="hidden sm:inline">Quản trị</span>
             </Link>
           </div>
         </div>
@@ -206,17 +238,24 @@ export default function HomePage() {
             <span className="text-2xl">🧩</span>
           </div>
 
-          <div className={cardClass + ' flex items-center justify-between p-4'}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={
+              cardClass +
+              ' flex items-center justify-between p-4 text-left transition hover:-translate-y-0.5'
+            }
+          >
             <div>
               <div className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
-                Chế độ hiển thị
+                Chế độ hiển thị (bấm để đổi)
               </div>
               <div className="mt-0.5 text-lg font-extrabold">
                 {isNight ? '🌙 Ban đêm' : '☀️ Ban ngày'}
               </div>
             </div>
-            <span className="text-2xl">🎨</span>
-          </div>
+            <span className="text-2xl">{isNight ? '🌙' : '☀️'}</span>
+          </button>
         </section>
 
         {statusMsg && (
@@ -256,8 +295,13 @@ export default function HomePage() {
                 Bấm <strong>Tải bộ đề mới</strong> từ máy chủ hoặc tạo bộ đề mới để bắt đầu.
               </p>
               <div className="flex justify-center gap-2 pt-1">
-                <button type="button" onClick={handlePullFromCloud} className={btnSecondary}>
-                  ☁️ Tải bộ đề mới
+                <button
+                  type="button"
+                  onClick={handlePullFromCloud}
+                  className={`${btnSecondary} px-4 py-2`}
+                >
+                  <span>☁️</span>
+                  <span>Tải bộ đề mới</span>
                 </button>
                 <Link
                   href="/admin"
