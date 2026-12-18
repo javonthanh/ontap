@@ -4,26 +4,20 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { QuizRecord } from '@/lib/quiz-types';
-import {
-  getAllLocalQuizzes,
-  saveLocalQuiz,
-  deleteLocalQuizById,
-} from '@/lib/local-quiz-storage';
+import { getLocalQuizzes, saveLocalQuizzes } from '@/lib/local-quiz-storage';
 
 const THEME_STORAGE_KEY = 'study_app_theme_mode_v1';
 type ThemeMode = 'day' | 'night';
 
 export default function HomePage() {
-  const [themeMode, setThemeMode] = useState<ThemeMode>('day');
-  const isNight = themeMode === 'night';
-
-  const [localQuizzes, setLocalQuizzes] = useState<QuizRecord[]>([]);
-  const [search, setSearch] = useState('');
+  const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [themeMode, setThemeMode] = useState<ThemeMode>('day');
 
-  const [syncingCloud, setSyncingCloud] = useState(false);
-  const [cloudIds, setCloudIds] = useState<Set<string>>(new Set());
-  const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const isNight = themeMode === 'night';
 
   useEffect(() => {
     try {
@@ -35,10 +29,9 @@ export default function HomePage() {
       // Bỏ qua lỗi localStorage
     }
 
-    const items = getAllLocalQuizzes();
-    setLocalQuizzes(items);
+    const localData = getLocalQuizzes();
+    setQuizzes(localData);
     setLoading(false);
-    void fetchCloudIndex();
   }, []);
 
   const toggleTheme = () => {
@@ -53,291 +46,261 @@ export default function HomePage() {
     });
   };
 
-  const fetchCloudIndex = async () => {
-    const { data, error } = await supabase.from('quizzes').select('id');
-    if (!error && Array.isArray(data)) {
-      setCloudIds(new Set(data.map((r) => String(r.id))));
-    }
-  };
-
-  const handlePullCloudQuizzes = async () => {
-    setSyncingCloud(true);
-    setToast(null);
+  const handlePullFromCloud = async () => {
+    setSyncing(true);
+    setStatusMsg(null);
     const { data, error } = await supabase
       .from('quizzes')
       .select('*')
       .order('created_at', { ascending: false });
 
+    setSyncing(false);
     if (error) {
-      setSyncingCloud(false);
-      setToast({ type: 'err', text: `Không tải được bộ đề: ${error.message}` });
+      setStatusMsg({ type: 'err', text: `Không tải được bộ đề: ${error.message}` });
       return;
     }
 
-    const records = (data ?? []) as QuizRecord[];
-    records.forEach((rec) => saveLocalQuiz(rec));
-    const refreshed = getAllLocalQuizzes();
-    setLocalQuizzes(refreshed);
-    setCloudIds(new Set(records.map((r) => r.id)));
-    setSyncingCloud(false);
-    setToast({
-      type: 'ok',
-      text: `Đã cập nhật ${records.length} bộ đề từ máy chủ về thiết bị.`,
-    });
+    const rows = (data ?? []) as QuizRecord[];
+    saveLocalQuizzes(rows);
+    setQuizzes(rows);
+    setStatusMsg({ type: 'ok', text: `Đã cập nhật ${rows.length} bộ đề về máy.` });
   };
 
-  const handleDeleteLocal = (quizId: string, title: string) => {
-    if (!confirm(`Xóa bộ đề "${title}" khỏi thiết bị này?`)) return;
-    deleteLocalQuizById(quizId);
-    setLocalQuizzes(getAllLocalQuizzes());
-    setToast({ type: 'ok', text: `Đã xóa "${title}" khỏi bộ nhớ cục bộ.` });
+  const handleDeleteLocal = (quizId: string) => {
+    const next = quizzes.filter((q) => q.id !== quizId);
+    saveLocalQuizzes(next);
+    setQuizzes(next);
   };
 
   const filteredQuizzes = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return localQuizzes;
-    return localQuizzes.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        (item.subject ?? '').toLowerCase().includes(q) ||
-        (item.grade ?? '').toLowerCase().includes(q)
+    const kw = search.trim().toLowerCase();
+    if (!kw) return quizzes;
+    return quizzes.filter(
+      (q) =>
+        q.title.toLowerCase().includes(kw) ||
+        String(q.subject ?? '').toLowerCase().includes(kw) ||
+        String(q.grade ?? '').toLowerCase().includes(kw)
     );
-  }, [localQuizzes, search]);
+  }, [quizzes, search]);
 
   const totalQuestions = useMemo(
-    () => localQuizzes.reduce((acc, item) => acc + (item.questions?.length ?? 0), 0),
-    [localQuizzes]
+    () => quizzes.reduce((sum, q) => sum + (q.questions?.length ?? 0), 0),
+    [quizzes]
   );
 
   const shellClass = isNight
     ? 'min-h-screen bg-[#0B132B] text-slate-50'
-    : 'min-h-screen bg-[#FFFBEB] text-slate-900';
+    : 'min-h-screen bg-gradient-to-b from-[#FFFBEB] via-[#FEF9E7] to-sky-50/60 text-slate-900';
 
-  const panelClass = isNight
+  const cardClass = isNight
     ? 'rounded-2xl border border-indigo-400/35 bg-[#132043] shadow-lg'
-    : 'rounded-2xl border-2 border-sky-200 bg-white shadow-sm';
+    : 'rounded-2xl border-2 border-sky-200/90 bg-white shadow-sm';
 
-  const subtleBtn = isNight
-    ? 'rounded-xl border border-indigo-400/40 bg-[#1C2E5C] px-3.5 py-2 text-xs font-bold text-slate-100 hover:bg-[#253B73] transition'
-    : 'rounded-xl border-2 border-sky-200 bg-white px-3.5 py-2 text-xs font-bold text-sky-950 hover:bg-sky-50 transition';
+  const btnSecondary = isNight
+    ? 'rounded-xl border border-indigo-400/40 bg-[#1C2E5C] px-3.5 py-2 text-xs font-bold text-slate-100 hover:bg-[#253B73]'
+    : 'rounded-xl border-2 border-sky-200 bg-white px-3.5 py-2 text-xs font-bold text-sky-950 hover:bg-sky-50';
 
   return (
     <div className={shellClass}>
-      {/* Top Bar */}
+      {/* Topbar */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur ${
-          isNight
-            ? 'border-indigo-400/30 bg-[#0B132B]/90'
-            : 'border-amber-200/90 bg-[#FFFBEB]/90'
+          isNight ? 'border-indigo-400/25 bg-[#0B132B]/90' : 'border-amber-200/80 bg-[#FFFBEB]/90'
         }`}
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-lg font-black text-white shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-lg text-white shadow-sm">
               🎓
             </div>
             <div>
-              <p className="text-sm font-black tracking-tight sm:text-base">
-                StudyHub Tiểu học
-              </p>
-              <p className={`text-[11px] ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                Luyện tập tương tác • Đọc & tô màu từ • Đồng bộ đám mây
-              </p>
+              <div className="text-sm font-extrabold tracking-tight sm:text-base">
+                Học Vui Mỗi Ngày
+              </div>
+              <div className={`text-[11px] ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Luyện tập tương tác · Lộ trình Tiểu học
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePullCloudQuizzes}
-              disabled={syncingCloud}
-              className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-emerald-400 disabled:opacity-60"
-            >
-              {syncingCloud ? '⏳ Đang tải đề...' : '↓ Tải đề mới'}
-            </button>
-            <Link href="/admin" className={subtleBtn}>
-              🛠 Quản lý đề
-            </Link>
-            <Link href="/results" className={subtleBtn}>
-              📊 Bảng điểm
-            </Link>
-            <button type="button" onClick={toggleTheme} className={subtleBtn}>
+            <button type="button" onClick={toggleTheme} className={btnSecondary}>
               {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
             </button>
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={handlePullFromCloud}
+              className={btnSecondary + ' disabled:opacity-50'}
+            >
+              {syncing ? '⏳ Đang tải...' : '☁️ Tải bộ đề mới'}
+            </button>
+            <Link
+              href="/admin"
+              className="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-sky-500"
+            >
+              + Soạn bộ đề
+            </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-        {/* Hero Banner */}
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+        {/* Hero + Tìm kiếm */}
         <section
           className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 ${
             isNight
-              ? 'border-indigo-400/35 bg-gradient-to-br from-[#162754] via-[#132043] to-[#0E1730]'
-              : 'border-sky-200 bg-gradient-to-br from-sky-50 via-white to-amber-50'
+              ? 'border-indigo-400/35 bg-gradient-to-r from-[#132043] via-[#182A58] to-[#1D356E]'
+              : 'border-sky-200 bg-gradient-to-r from-sky-500 via-indigo-600 to-violet-600 text-white shadow-md'
           }`}
         >
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-            <div className="max-w-2xl space-y-2.5">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-                  isNight
-                    ? 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/40'
-                    : 'bg-sky-100 text-sky-900 ring-1 ring-sky-300'
-                }`}
-              >
-                ✨ Sẵn sàng cho mọi tiết ôn tập
-              </span>
-              <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
-                Học vui, nhớ lâu với bộ đề tương tác
-              </h1>
-              <p className={`text-sm sm:text-base ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                Hỗ trợ kéo thả ghép nối, điền khuyết thông minh, giọng đọc đổi màu theo từng từ,
-                tùy chỉnh cỡ chữ và chế độ ban đêm dịu mắt.
-              </p>
-            </div>
+          <div className="relative z-10 max-w-2xl space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">
+              ✨ Có giọng đọc, đổi màu từ &amp; kéo thả trực tiếp
+            </span>
+            <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">
+              Chọn bộ đề và bắt đầu chinh phục điểm 10
+            </h1>
+            <p className={`text-xs sm:text-sm ${isNight ? 'text-slate-200' : 'text-sky-50'}`}>
+              Giao diện tương phản cao, hỗ trợ cỡ chữ lớn, chế độ ban ngày/ban đêm và lưu tiến độ
+              làm bài mượt mà.
+            </p>
 
-            <div className="grid grid-cols-3 gap-3 sm:min-w-[330px]">
-              <div className={panelClass + ' p-3.5 text-center'}>
-                <div className="text-xl font-black text-sky-500">{localQuizzes.length}</div>
-                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Bộ đề</div>
-              </div>
-              <div className={panelClass + ' p-3.5 text-center'}>
-                <div className="text-xl font-black text-amber-400">{totalQuestions}</div>
-                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Câu hỏi</div>
-              </div>
-              <div className={panelClass + ' p-3.5 text-center'}>
-                <div className="text-xl font-black text-emerald-500">{cloudIds.size}</div>
-                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Trên mây</div>
+            <div className="pt-2">
+              <div className="relative max-w-md">
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm theo tên bộ đề, môn học, khối lớp..."
+                  className={`w-full rounded-2xl border px-4 py-3 text-sm font-medium shadow-sm focus:outline-none ${
+                    isNight
+                      ? 'border-indigo-300/40 bg-[#0B132B]/90 text-white placeholder:text-slate-400 focus:border-amber-400'
+                      : 'border-white/40 bg-white text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-amber-300'
+                  }`}
+                />
               </div>
             </div>
           </div>
         </section>
 
-        {toast && (
+        {/* Thống kê nhanh */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={cardClass + ' flex items-center justify-between p-4'}>
+            <div>
+              <div className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
+                Bộ đề sẵn sàng
+              </div>
+              <div className="mt-0.5 text-2xl font-extrabold">{quizzes.length}</div>
+            </div>
+            <span className="text-2xl">📚</span>
+          </div>
+
+          <div className={cardClass + ' flex items-center justify-between p-4'}>
+            <div>
+              <div className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
+                Tổng số câu hỏi
+              </div>
+              <div className="mt-0.5 text-2xl font-extrabold">{totalQuestions}</div>
+            </div>
+            <span className="text-2xl">🧩</span>
+          </div>
+
+          <div className={cardClass + ' flex items-center justify-between p-4'}>
+            <div>
+              <div className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
+                Chế độ hiển thị
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold">
+                {isNight ? '🌙 Ban đêm' : '☀️ Ban ngày'}
+              </div>
+            </div>
+            <span className="text-2xl">🎨</span>
+          </div>
+        </section>
+
+        {statusMsg && (
           <div
-            className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-sm font-bold ${
-              toast.type === 'ok'
+            className={`rounded-2xl border px-4 py-3 text-xs font-bold ${
+              statusMsg.type === 'ok'
                 ? isNight
                   ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                  : 'border-emerald-400 bg-emerald-50 text-emerald-900'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-800'
                 : isNight
                 ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                : 'border-rose-400 bg-rose-50 text-rose-900'
+                : 'border-rose-300 bg-rose-50 text-rose-800'
             }`}
           >
-            <span>{toast.text}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="ml-4 rounded-lg px-2 py-0.5 text-xs hover:bg-black/10"
-            >
-              ✕
-            </button>
+            {statusMsg.text}
           </div>
         )}
 
-        {/* Tìm kiếm & tiêu đề danh sách */}
-        <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold sm:text-xl">Danh sách bộ đề</h2>
-              <p className={`text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                Chọn một bộ đề để bắt đầu làm bài ngay trên thiết bị.
-              </p>
-            </div>
-
-            <div className="relative w-full sm:w-80">
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm theo tên đề, môn học, khối lớp..."
-                className={`w-full rounded-xl border-2 px-4 py-2.5 text-sm focus:outline-none ${
-                  isNight
-                    ? 'border-indigo-400/40 bg-[#132043] text-slate-50 placeholder:text-slate-400 focus:border-amber-400'
-                    : 'border-sky-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
-                }`}
-              />
-            </div>
+        {/* Danh sách bộ đề */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-extrabold">Danh sách bộ đề</h2>
+            <span className={`text-xs font-semibold ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+              {filteredQuizzes.length} kết quả
+            </span>
           </div>
 
           {loading ? (
-            <div className={panelClass + ' p-10 text-center text-sm font-semibold opacity-75'}>
+            <div className={cardClass + ' p-8 text-center text-sm opacity-75'}>
               Đang tải danh sách bộ đề...
             </div>
           ) : filteredQuizzes.length === 0 ? (
-            <div className={panelClass + ' space-y-3 p-10 text-center'}>
-              <div className="text-3xl">📚</div>
-              <h3 className="text-base font-extrabold">
-                {search ? 'Không tìm thấy bộ đề phù hợp' : 'Chưa có bộ đề nào trên thiết bị'}
-              </h3>
-              <p className={`mx-auto max-w-md text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                Bạn có thể bấm <strong>Tải đề mới</strong> để đồng bộ từ máy chủ hoặc vào{' '}
-                <strong>Quản lý đề</strong> để tạo bộ đề đầu tiên.
+            <div className={cardClass + ' space-y-3 p-10 text-center'}>
+              <div className="text-4xl">📭</div>
+              <h3 className="text-base font-extrabold">Chưa có bộ đề phù hợp</h3>
+              <p className={`text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Bấm <strong>Tải bộ đề mới</strong> từ máy chủ hoặc tạo bộ đề mới để bắt đầu.
               </p>
-              <div className="flex flex-wrap justify-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handlePullCloudQuizzes}
-                  className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
-                >
-                  ↓ Tải đề mới
+              <div className="flex justify-center gap-2 pt-1">
+                <button type="button" onClick={handlePullFromCloud} className={btnSecondary}>
+                  ☁️ Tải bộ đề mới
                 </button>
-                <Link href="/admin" className={subtleBtn}>
-                  + Tạo bộ đề
+                <Link
+                  href="/admin"
+                  className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-sky-500"
+                >
+                  + Soạn bộ đề
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredQuizzes.map((quiz) => {
                 const qCount = quiz.questions?.length ?? 0;
-                const onCloud = cloudIds.has(quiz.id);
-
                 return (
                   <article
                     key={quiz.id}
                     className={
-                      panelClass +
-                      ' group flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-sky-400'
+                      cardClass +
+                      ' group flex flex-col justify-between p-5 transition hover:-translate-y-0.5'
                     }
                   >
                     <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          <span
-                            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold ${
-                              isNight
-                                ? 'bg-sky-500/25 text-sky-200'
-                                : 'bg-sky-100 text-sky-900'
-                            }`}
-                          >
-                            {qCount} câu
-                          </span>
-                          {quiz.grade && (
-                            <span
-                              className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
-                                isNight
-                                  ? 'bg-amber-400/20 text-amber-300'
-                                  : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              {quiz.grade}
-                            </span>
-                          )}
-                        </div>
-
+                      <div className="flex items-center justify-between gap-2">
                         <span
-                          title={onCloud ? 'Đã có trên máy chủ' : 'Chỉ lưu trên máy'}
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            onCloud
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : 'bg-slate-500/20 text-slate-400'
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
+                            isNight
+                              ? 'bg-sky-500/25 text-sky-200'
+                              : 'bg-sky-100 text-sky-900'
                           }`}
                         >
-                          {onCloud ? '☁️ Cloud' : '💾 Máy'}
+                          {qCount} câu hỏi
                         </span>
+                        {quiz.grade && (
+                          <span
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              isNight
+                                ? 'bg-amber-400/20 text-amber-300'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            Khối {quiz.grade}
+                          </span>
+                        )}
                       </div>
 
                       <h3 className="line-clamp-2 text-base font-extrabold leading-snug">
@@ -345,30 +308,30 @@ export default function HomePage() {
                       </h3>
 
                       {quiz.subject && (
-                        <p className={`text-xs font-medium ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
-                          Môn: {quiz.subject}
+                        <p className={`text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                          Môn: <strong>{quiz.subject}</strong>
                         </p>
                       )}
                     </div>
 
-                    <div className="mt-5 flex items-center gap-2 border-t border-indigo-400/15 pt-4">
+                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-200/20 pt-4">
                       <Link
                         href={`/quiz/${quiz.id}`}
-                        className="flex-1 rounded-xl bg-sky-600 px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-sm hover:bg-sky-500"
+                        className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-center text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400"
                       >
-                        ▶ Bắt đầu luyện tập
+                        ▶ Bắt đầu làm bài
                       </Link>
                       <button
                         type="button"
-                        onClick={() => handleDeleteLocal(quiz.id, quiz.title)}
-                        aria-label={`Xóa ${quiz.title}`}
-                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                        onClick={() => handleDeleteLocal(quiz.id)}
+                        title="Xóa khỏi máy"
+                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold ${
                           isNight
                             ? 'border-rose-400/40 text-rose-300 hover:bg-rose-500/20'
-                            : 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                            : 'border-rose-200 text-rose-600 hover:bg-rose-50'
                         }`}
                       >
-                        🗑
+                        ✕
                       </button>
                     </div>
                   </article>
