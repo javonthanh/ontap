@@ -445,7 +445,7 @@ export default function QuizPracticePage() {
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 px-4 pb-8 pt-2">
+    <main className="mx-auto max-w-4xl space-y-4 px-4 pb-24 pt-2">
       {/* Menu điều hướng gọn */}
       <nav className="flex items-center justify-between gap-2 border-b border-slate-200 py-2">
         <Link
@@ -844,58 +844,62 @@ export default function QuizPracticePage() {
                 )}
               </div>
             )}
-
-            {/* Điều hướng & Kiểm tra / Hoàn thành (canh giữa trên mobile) */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 pt-4 sm:justify-between">
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentIndex === 0}
-                  onClick={() => {
-                    stopSpeaking();
-                    setCurrentIndex((i) => Math.max(0, i - 1));
-                  }}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
-                >
-                  ← Câu trước
-                </button>
-                <button
-                  type="button"
-                  disabled={currentIndex === totalQuestions - 1}
-                  onClick={() => {
-                    stopSpeaking();
-                    setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
-                  }}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
-                >
-                  Câu tiếp →
-                </button>
-              </div>
-
-              <div className="flex flex-wrap justify-center gap-2">
-                {activeChecked === undefined && (
-                  <button
-                    type="button"
-                    onClick={handleCheckCurrent}
-                    className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                  >
-                    Kiểm tra đáp án
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking();
-                    setShowConfirmComplete(true);
-                  }}
-                  className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-                >
-                  Hoàn thành
-                </button>
-              </div>
-            </div>
           </section>
         )
+      )}
+
+      {/* Bộ 4 nút cố định dưới chân màn hình khi đang làm bài */}
+      {!finished && activeQ && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 sm:justify-between">
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                disabled={currentIndex === 0}
+                onClick={() => {
+                  stopSpeaking();
+                  setCurrentIndex((i) => Math.max(0, i - 1));
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
+              >
+                ← Câu trước
+              </button>
+              <button
+                type="button"
+                disabled={currentIndex === totalQuestions - 1}
+                onClick={() => {
+                  stopSpeaking();
+                  setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
+              >
+                Câu tiếp →
+              </button>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2">
+              {activeChecked === undefined && (
+                <button
+                  type="button"
+                  onClick={handleCheckCurrent}
+                  className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                >
+                  Kiểm tra đáp án
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  setShowConfirmComplete(true);
+                }}
+                className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+              >
+                Hoàn thành
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal xác nhận hoàn thành */}
