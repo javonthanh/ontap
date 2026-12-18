@@ -28,6 +28,38 @@ interface SavedStudentProfile {
   className: string;
 }
 
+function formatUserAnswerLabel(q: ShuffledQuizQuestion, answer: unknown): string {
+  if (answer === null || answer === undefined) return '(Chưa trả lời)';
+  if (q.type === 'single') {
+    const idx = typeof answer === 'number' ? answer : -1;
+    if (idx < 0) return '(Chưa trả lời)';
+    return `${OPTION_LABELS[idx] ?? idx + 1}. ${q.options?.[idx] ?? ''}`;
+  }
+  if (q.type === 'multiple') {
+    const arr = Array.isArray(answer) ? (answer as number[]) : [];
+    if (!arr.length) return '(Chưa trả lời)';
+    return arr
+      .map((idx) => `${OPTION_LABELS[idx] ?? idx + 1}. ${q.options?.[idx] ?? ''}`)
+      .join(', ');
+  }
+  if (q.type === 'true_false') {
+    if (typeof answer !== 'boolean') return '(Chưa trả lời)';
+    return answer ? 'Đúng' : 'Sai';
+  }
+  if (q.type === 'matching') {
+    const pairs = q.pairs ?? [];
+    const mapVal = (answer && typeof answer === 'object' ? answer : {}) as Record<number, string>;
+    const items = pairs.map((p, idx) => `${p.left} → ${mapVal[idx] || '(Trống)'}`);
+    return items.join(' | ');
+  }
+  if (q.type === 'drag_fill') {
+    const arr = Array.isArray(answer) ? (answer as string[]) : [];
+    return arr.map((s, i) => s?.trim() || `(Ô ${i + 1} trống)`).join(' | ');
+  }
+  const text = String(answer ?? '').trim();
+  return text || '(Chưa trả lời)';
+}
+
 function gradeQuestion(
   q: ShuffledQuizQuestion,
   answer: unknown
@@ -123,12 +155,14 @@ export default function QuizPracticePage() {
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [finished, setFinished] = useState(false);
+  const [expandedReview, setExpandedReview] = useState<Record<number, boolean>>({});
   const [showConfirmComplete, setShowConfirmComplete] = useState(false);
 
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
 
   const badgeRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const badgeTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -169,6 +203,12 @@ export default function QuizPracticePage() {
     }
   }, [currentIndex, started]);
 
+  const scrollBadges = (direction: 'left' | 'right') => {
+    const track = badgeTrackRef.current;
+    if (!track) return;
+    track.scrollBy({ left: direction === 'left' ? -180 : 180, behavior: 'smooth' });
+  };
+
   const resetAndShuffle = () => {
     if (!localQuiz) return;
     stopSpeaking();
@@ -176,6 +216,7 @@ export default function QuizPracticePage() {
     setCurrentIndex(0);
     setAnswers({});
     setChecked({});
+    setExpandedReview({});
     setFinished(false);
     setShowConfirmComplete(false);
     setSyncStatus('idle');
@@ -232,7 +273,12 @@ export default function QuizPracticePage() {
       }
     });
     setChecked(nextChecked);
+    setExpandedReview({});
     setFinished(true);
+  };
+
+  const toggleReviewItem = (idx: number) => {
+    setExpandedReview((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
   const handleSyncToServer = async () => {
@@ -245,7 +291,7 @@ export default function QuizPracticePage() {
       return {
         questionIndex: q.originalIndex,
         isCorrect: graded.isCorrect,
-        userAnswerLabel: JSON.stringify(answers[idx] ?? ''),
+        userAnswerLabel: formatUserAnswerLabel(q, answers[idx]),
         correctAnswerLabel: graded.correctLabel,
       };
     });
@@ -286,9 +332,6 @@ export default function QuizPracticePage() {
       <main className="mx-auto max-w-md px-4 py-16 text-center">
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
           <h1 className="text-lg font-bold text-amber-900">Chưa có dữ liệu bộ đề trên máy</h1>
-          <p className="mt-2 text-sm text-amber-800">
-            Vui lòng quay lại trang chủ và nhấn nút <strong>Đồng bộ</strong> trước khi bắt đầu luyện tập.
-          </p>
           <Link
             href="/"
             className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"
@@ -301,11 +344,7 @@ export default function QuizPracticePage() {
   }
 
   if (!localQuiz) {
-    return (
-      <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">
-        Đang nạp dữ liệu local...
-      </main>
-    );
+    return <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Đang nạp...</main>;
   }
 
   if (!started) {
@@ -313,18 +352,14 @@ export default function QuizPracticePage() {
       <main className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">{localQuiz.title}</h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Nạp từ dữ liệu local • {questions.length} câu hỏi (Tự động xáo trộn câu &amp; đáp án)
-          </p>
-
           <div className="mt-5 space-y-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Họ và tên học sinh *
+                Họ và tên *
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: Nguyễn Văn An"
+                placeholder="Nguyễn Văn An"
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
@@ -333,11 +368,11 @@ export default function QuizPracticePage() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Mã cá nhân (do GV cấp)
+                Mã cá nhân
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: HS001 (nếu có)"
+                placeholder="HS001"
                 value={studentCode}
                 onChange={(e) => setStudentCode(e.target.value.toUpperCase())}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm uppercase"
@@ -346,11 +381,11 @@ export default function QuizPracticePage() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Tên trường đang học
+                Tên trường
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: TH Lê Văn Tám"
+                placeholder="TH Lê Văn Tám"
                 value={schoolName}
                 onChange={(e) => setSchoolName(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
@@ -363,7 +398,7 @@ export default function QuizPracticePage() {
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: 3A1"
+                placeholder="3A1"
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
@@ -377,7 +412,7 @@ export default function QuizPracticePage() {
                 onChange={(e) => setRememberProfile(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300"
               />
-              <span>Nhớ thông tin này trên trình duyệt cho lần ôn tiếp theo</span>
+              <span>Nhớ thông tin</span>
             </label>
 
             <button
@@ -389,7 +424,7 @@ export default function QuizPracticePage() {
             </button>
 
             <Link href="/" className="block text-center text-xs text-slate-500 hover:underline">
-              ← Quay lại trang chủ
+              ← Trang chủ
             </Link>
           </div>
         </div>
@@ -410,114 +445,103 @@ export default function QuizPracticePage() {
   const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6">
-      {/* Header gọn */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">{localQuiz.title}</h1>
-          <p className="text-xs text-slate-500">
-            {studentName}
-            {studentCode ? ` • Mã: ${studentCode}` : ''}
-            {className ? ` • Lớp ${className}` : ''}
-            {schoolName ? ` • ${schoolName}` : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <main className="mx-auto max-w-4xl space-y-4 px-4 pb-8 pt-2">
+      {/* Menu điều hướng gọn */}
+      <nav className="flex items-center justify-between gap-2 border-b border-slate-200 py-2">
+        <Link
+          href="/"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          ← Trang chủ
+        </Link>
+        <button
+          type="button"
+          onClick={resetAndShuffle}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          ↻ Làm lại bài
+        </button>
+      </nav>
+
+      {/* Thanh Badge cố định khi cuộn trang + 2 nút trượt trái/phải */}
+      <div className="sticky top-0 z-30 rounded-xl border border-slate-200 bg-white/95 p-2.5 shadow-sm backdrop-blur">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={resetAndShuffle}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            onClick={() => scrollBadges('left')}
+            aria-label="Trượt sang trái"
+            className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-base font-bold text-slate-700 hover:bg-slate-100 active:scale-95 sm:hidden"
           >
-            ↻ Làm lại bài
+            ‹
           </button>
-          <Link
-            href="/"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+
+          <div
+            ref={badgeTrackRef}
+            className="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth sm:flex-wrap sm:overflow-visible sm:pb-0"
           >
-            Trang chủ
-          </Link>
-        </div>
-      </div>
+            {questions.map((q, idx) => {
+              const isCurrent = idx === currentIndex && !finished;
+              const checkState = checked[idx];
+              const answered = isQuestionAnswered(q, answers[idx]);
 
-      {/* Thanh Tab Badge từng câu hỏi (trượt ngang trái/phải trên di động) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>
-            Đã trả lời: <strong>{answeredCount}/{totalQuestions}</strong>
-            <span className="ml-1.5 text-slate-400 sm:hidden">• Vuốt trái/phải</span>
-          </span>
-          <div className="flex flex-wrap gap-3">
-            <span>● Xám: Chưa trả lời</span>
-            <span className="text-blue-600">● Xanh dương: Đã trả lời</span>
-            <span className="text-emerald-600">● Xanh lá: Đúng</span>
-            <span className="text-rose-600">✕ Đỏ: Sai</span>
+              let badgeClass = 'bg-slate-200 text-slate-700 border-slate-300';
+              if (checkState === true) {
+                badgeClass = 'bg-emerald-500 text-white border-emerald-600';
+              } else if (checkState === false) {
+                badgeClass = 'bg-rose-500 text-white border-rose-600';
+              } else if (answered) {
+                badgeClass = 'bg-blue-500 text-white border-blue-600';
+              }
+
+              return (
+                <button
+                  key={idx}
+                  ref={(el) => {
+                    badgeRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => {
+                    stopSpeaking();
+                    setFinished(false);
+                    setCurrentIndex(idx);
+                  }}
+                  className={`flex h-9 min-w-[2.6rem] shrink-0 snap-center items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition sm:min-w-[2.4rem] sm:shrink ${badgeClass} ${
+                    isCurrent ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+                  }`}
+                >
+                  {idx + 1}
+                  {checkState === false && <span className="ml-0.5">✕</span>}
+                </button>
+              );
+            })}
           </div>
-        </div>
-        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1.5 snap-x snap-mandatory scroll-smooth sm:flex-wrap sm:overflow-visible sm:pb-0">
-          {questions.map((q, idx) => {
-            const isCurrent = idx === currentIndex && !finished;
-            const checkState = checked[idx];
-            const answered = isQuestionAnswered(q, answers[idx]);
 
-            let badgeClass = 'bg-slate-200 text-slate-700 border-slate-300';
-            if (checkState === true) {
-              badgeClass = 'bg-emerald-500 text-white border-emerald-600';
-            } else if (checkState === false) {
-              badgeClass = 'bg-rose-500 text-white border-rose-600';
-            } else if (answered) {
-              badgeClass = 'bg-blue-500 text-white border-blue-600';
-            }
-
-            return (
-              <button
-                key={idx}
-                ref={(el) => {
-                  badgeRefs.current[idx] = el;
-                }}
-                type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setFinished(false);
-                  setCurrentIndex(idx);
-                }}
-                className={`flex h-9 min-w-[2.6rem] shrink-0 snap-center items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition sm:min-w-[2.4rem] sm:shrink ${badgeClass} ${
-                  isCurrent ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
-                }`}
-              >
-                {idx + 1}
-                {checkState === false && <span className="ml-0.5">✕</span>}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => scrollBadges('right')}
+            aria-label="Trượt sang phải"
+            className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 text-base font-bold text-slate-700 hover:bg-slate-100 active:scale-95 sm:hidden"
+          >
+            ›
+          </button>
         </div>
       </div>
 
       {/* Màn hình Tổng quan sau khi bấm Hoàn thành */}
       {finished ? (
-        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-center">
-            <h2 className="text-2xl font-bold text-slate-900">Tổng quan bài làm</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Bạn trả lời đúng <strong className="text-emerald-600">{correctTotal}</strong> /{' '}
-              <strong>{totalQuestions}</strong> câu ({calcScore10(correctTotal, totalQuestions)} điểm hệ 10)
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {studentName}
-              {studentCode ? ` (${studentCode})` : ''}
-              {className ? ` • Lớp ${className}` : ''}
-              {schoolName ? ` • ${schoolName}` : ''}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Kết quả chỉ được lưu lên hệ thống khi bạn nhấn nút <strong>Đồng bộ về máy chủ</strong>.
-            </p>
+            <h2 className="text-xl font-bold text-slate-900">
+              {correctTotal}/{totalQuestions} câu đúng ({calcScore10(correctTotal, totalQuestions)} điểm)
+            </h2>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               disabled={syncStatus === 'syncing' || syncStatus === 'synced'}
               onClick={handleSyncToServer}
-              className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
             >
               {syncStatus === 'syncing'
                 ? 'Đang đồng bộ...'
@@ -528,7 +552,7 @@ export default function QuizPracticePage() {
             <button
               type="button"
               onClick={resetAndShuffle}
-              className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white hover:bg-indigo-500"
+              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500"
             >
               ↻ Làm lại bài
             </button>
@@ -544,30 +568,52 @@ export default function QuizPracticePage() {
             </p>
           )}
 
+          {/* Danh sách câu hỏi: bấm để xem đáp án đã trả lời */}
           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
             {questions.map((q, idx) => {
               const g = gradeQuestion(q, answers[idx]);
+              const isOpen = Boolean(expandedReview[idx]);
+              const userAnsLabel = formatUserAnswerLabel(q, answers[idx]);
+
               return (
-                <div key={idx} className="flex items-start justify-between gap-3 p-3.5 text-sm">
-                  <div>
-                    <div className="font-semibold text-slate-800">
-                      Câu {idx + 1}: {q.question}
-                    </div>
-                    {!g.isCorrect && (
-                      <div className="mt-1 text-xs text-emerald-700">
-                        Đáp án đúng: {g.correctLabel}
-                      </div>
-                    )}
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      g.isCorrect
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-rose-100 text-rose-700'
-                    }`}
+                <div key={idx} className="p-3.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleReviewItem(idx)}
+                    className="flex w-full items-center justify-between gap-3 text-left"
                   >
-                    {g.isCorrect ? '✓ Đúng' : '✕ Sai'}
-                  </span>
+                    <span className="text-sm font-semibold text-slate-800">
+                      Câu {idx + 1}: {q.question}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          g.isCorrect
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {g.isCorrect ? '✓ Đúng' : '✕ Sai'}
+                      </span>
+                      <span className="text-xs text-slate-400">{isOpen ? '▲' : '▼'}</span>
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="mt-2.5 space-y-1 rounded-lg bg-slate-50 p-3 text-xs">
+                      <div className="text-slate-700">
+                        <strong>Đã trả lời:</strong> {userAnsLabel}
+                      </div>
+                      <div className="text-emerald-700">
+                        <strong>Đáp án đúng:</strong> {g.correctLabel}
+                      </div>
+                      {q.explanation && (
+                        <div className="text-slate-600">
+                          <strong>Giải thích:</strong> {q.explanation}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -575,13 +621,13 @@ export default function QuizPracticePage() {
         </section>
       ) : (
         activeQ && (
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            {/* Nút đọc câu hỏi & đọc đáp án */}
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {/* Đọc câu hỏi & đáp án */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <span className="text-sm font-bold text-indigo-700">
-                Câu {currentIndex + 1} / {totalQuestions}
+                Câu {currentIndex + 1}/{totalQuestions}
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => speakText(formatQuestionSpeech(activeQ, currentIndex + 1))}
@@ -601,7 +647,6 @@ export default function QuizPracticePage() {
 
             <h2 className="text-lg font-bold text-slate-900">{activeQ.question}</h2>
 
-            {/* Khu vực chọn/nhập đáp án */}
             {activeQ.type === 'single' && (
               <div className="space-y-2.5">
                 {(activeQ.options ?? []).map((opt, idx) => {
@@ -783,7 +828,6 @@ export default function QuizPracticePage() {
               />
             )}
 
-            {/* Phản hồi sau khi kiểm tra đáp án */}
             {activeChecked !== undefined && activeGraded && (
               <div
                 className={`rounded-xl border p-3.5 text-sm font-medium ${
@@ -801,9 +845,9 @@ export default function QuizPracticePage() {
               </div>
             )}
 
-            {/* Điều hướng & Kiểm tra / Hoàn thành */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <div className="flex gap-2">
+            {/* Điều hướng & Kiểm tra / Hoàn thành (canh giữa trên mobile) */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 pt-4 sm:justify-between">
+              <div className="flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
                   disabled={currentIndex === 0}
@@ -828,7 +872,7 @@ export default function QuizPracticePage() {
                 </button>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 {activeChecked === undefined && (
                   <button
                     type="button"
@@ -858,22 +902,21 @@ export default function QuizPracticePage() {
       {showConfirmComplete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Xác nhận hoàn thành bài làm</h3>
+            <h3 className="text-lg font-bold text-slate-900">Xác nhận hoàn thành</h3>
 
-            <div className="mt-3 rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700">
+            <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
               Đã trả lời:{' '}
               <strong className="text-emerald-700">
-                {answeredCount} / {totalQuestions}
-              </strong>{' '}
-              câu hỏi
+                {answeredCount}/{totalQuestions}
+              </strong>
             </div>
 
             {unansweredIndices.length > 0 ? (
-              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5">
+              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3">
                 <p className="text-xs font-bold text-rose-800">
-                  ⚠ Còn {unansweredIndices.length} câu chưa có đáp án:
+                  Còn {unansweredIndices.length} câu chưa trả lời:
                 </p>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {unansweredIndices.map((idx) => (
                     <button
                       key={idx}
@@ -889,30 +932,27 @@ export default function QuizPracticePage() {
                     </button>
                   ))}
                 </div>
-                <p className="mt-2 text-[11px] text-rose-700">
-                  Bấm vào số câu để quay lại làm tiếp, hoặc bấm <strong>Vẫn hoàn thành</strong> để xem tổng quan.
-                </p>
               </div>
             ) : (
               <p className="mt-3 text-xs font-medium text-emerald-700">
-                ✓ Bạn đã trả lời đầy đủ tất cả câu hỏi.
+                ✓ Đã trả lời đủ tất cả câu hỏi.
               </p>
             )}
 
-            <div className="mt-5 flex justify-end gap-2.5">
+            <div className="mt-5 flex justify-center gap-2.5 sm:justify-end">
               <button
                 type="button"
                 onClick={() => setShowConfirmComplete(false)}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Quay lại làm tiếp
+                Quay lại
               </button>
               <button
                 type="button"
                 onClick={handleComplete}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
               >
-                {unansweredIndices.length > 0 ? 'Vẫn hoàn thành' : 'Xác nhận hoàn thành'}
+                Hoàn thành
               </button>
             </div>
           </div>
