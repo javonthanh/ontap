@@ -195,13 +195,13 @@ export default function StudentHomePage() {
               <h2 className="truncate text-base font-extrabold sm:text-lg">
                 Danh mục bộ câu hỏi ({quizzes.length})
               </h2>
-              <span
+              {/* <span
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
                   isNight ? 'bg-amber-400/20 text-amber-300' : 'bg-amber-200/80 text-amber-950'
                 }`}
               >
                 {isNight ? '🌙 Ban đêm' : '☀️ Ban ngày'}
-              </span>
+              </span> */}
             </div>
 
             {loading ? (
