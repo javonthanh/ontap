@@ -2,23 +2,40 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { AttemptAnswerSummary, normalizeQuestion, QuizQuestion, QuizRecord } from '@/lib/quiz-types';
+import { AttemptAnswerSummary, QuizRecord } from '@/lib/quiz-types';
 import { calcScore10 } from '@/lib/score-utils';
-import { QuestionRenderer } from '@/components/quiz/QuestionRenderer';
+import {
+  buildShuffledQuestions,
+  getLocalQuizById,
+  ShuffledQuizQuestion,
+} from '@/lib/local-quiz-storage';
+import {
+  formatOptionsSpeech,
+  formatQuestionSpeech,
+  speakText,
+  stopSpeaking,
+} from '@/lib/speech';
 
-function gradeQuestion(q: QuizQuestion, answer: unknown): { isCorrect: boolean; correctLabel: string } {
+const OPTION_LABELS = ['A', 'B', 'C', 'D'];
+
+function gradeQuestion(
+  q: ShuffledQuizQuestion,
+  answer: unknown
+): { isCorrect: boolean; correctLabel: string } {
   if (q.type === 'single') {
     const idx = q.correctIndex ?? 0;
-    return { isCorrect: answer === idx, correctLabel: q.options?.[idx] ?? '' };
+    return { isCorrect: answer === idx, correctLabel: `${OPTION_LABELS[idx]}. ${q.options?.[idx] ?? ''}` };
   }
   if (q.type === 'multiple') {
     const expected = [...(q.correctIndices ?? [])].sort().join(',');
     const actual = Array.isArray(answer) ? [...answer].sort().join(',') : '';
     return {
-      isCorrect: expected === actual,
-      correctLabel: (q.correctIndices ?? []).map((i) => q.options?.[i]).join(', '),
+      isCorrect: expected === actual && actual !== '',
+      correctLabel: (q.correctIndices ?? [])
+        .map((i) => `${OPTION_LABELS[i]}. ${q.options?.[i] ?? ''}`)
+        .join(', '),
     };
   }
   if (q.type === 'true_false') {
@@ -40,125 +57,170 @@ function gradeQuestion(q: QuizQuestion, answer: unknown): { isCorrect: boolean; 
   }
   const accepted = (q.acceptedAnswers ?? []).map((a) => a.trim().toLowerCase());
   const actual = typeof answer === 'string' ? answer.trim().toLowerCase() : '';
-  return { isCorrect: accepted.includes(actual), correctLabel: (q.acceptedAnswers ?? []).join(' / ') };
+  return {
+    isCorrect: actual !== '' && accepted.includes(actual),
+    correctLabel: (q.acceptedAnswers ?? []).join(' / '),
+  };
 }
 
-export default function QuizAttemptPage() {
+function isAnswered(val: unknown): boolean {
+  if (val === null || val === undefined) return false;
+  if (typeof val === 'boolean') return true;
+  if (typeof val === 'number') return true;
+  if (typeof val === 'string') return val.trim().length > 0;
+  if (Array.isArray(val)) return val.some((item) => String(item ?? '').trim() !== '');
+  if (typeof val === 'object') return Object.values(val).some((v) => String(v ?? '').trim() !== '');
+  return false;
+}
+
+export default function QuizPracticePage() {
   const { id } = useParams<{ id: string }>();
-  const [quiz, setQuiz] = useState<QuizRecord | null>(null);
+  const [localQuiz, setLocalQuiz] = useState<QuizRecord | null>(null);
+  const [missingLocal, setMissingLocal] = useState(false);
+
   const [studentName, setStudentName] = useState('');
   const [className, setClassName] = useState('');
   const [started, setStarted] = useState(false);
-  const [attemptId, setAttemptId] = useState<string | null>(null);
   const [startMs, setStartMs] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, unknown>>({});
-  const [submitted, setSubmitted] = useState<{
-    correct: number;
-    total: number;
-    score10: number;
-    summaries: AttemptAnswerSummary[];
-  } | null>(null);
 
-  const questions = useMemo(
-    () => (quiz?.questions ?? []).map(normalizeQuestion),
-    [quiz]
-  );
+  const [questions, setQuestions] = useState<ShuffledQuizQuestion[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, unknown>>({});
+  /** checked[idx] = true (đúng) | false (sai) | undefined (chưa kiểm tra) */
+  const [checked, setChecked] = useState<Record<number, boolean>>({});
+  const [finished, setFinished] = useState(false);
+
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [syncMessage, setSyncMessage] = useState('');
 
   useEffect(() => {
     if (!id) return;
-    (async () => {
-      const { data } = await supabase.from('quizzes').select('*').eq('id', id).single();
-      if (data) setQuiz(data as QuizRecord);
-    })();
-    const draftKey = `draft_quiz_${id}`;
-    const saved = localStorage.getItem(draftKey);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.studentName) setStudentName(parsed.studentName);
-        if (parsed.className) setClassName(parsed.className);
-        if (parsed.answers) setAnswers(parsed.answers);
-      } catch {}
+    const found = getLocalQuizById(id);
+    if (!found) {
+      setMissingLocal(true);
+      return;
     }
+    setLocalQuiz(found);
+    setQuestions(buildShuffledQuestions(found.questions ?? []));
+    return () => stopSpeaking();
   }, [id]);
 
-  useEffect(() => {
-    if (!id) return;
-    localStorage.setItem(
-      `draft_quiz_${id}`,
-      JSON.stringify({ studentName, className, answers })
-    );
-  }, [id, studentName, className, answers]);
-
-  const handleStart = async () => {
-    if (!quiz || !studentName.trim()) return;
-    const now = Date.now();
-    setStartMs(now);
-    setStarted(true);
-
-    const { data } = await supabase
-      .from('quiz_attempts')
-      .insert({
-        quiz_id: quiz.id,
-        quiz_title: quiz.title,
-        student_name: studentName.trim(),
-        class_name: className.trim(),
-        correct_count: 0,
-        total_questions: questions.length,
-        score_10: 0,
-        duration_seconds: 0,
-        status: 'in_progress',
-      })
-      .select('id')
-      .single();
-
-    if (data?.id) setAttemptId(data.id);
+  const resetAndShuffle = () => {
+    if (!localQuiz) return;
+    stopSpeaking();
+    setQuestions(buildShuffledQuestions(localQuiz.questions ?? []));
+    setCurrentIndex(0);
+    setAnswers({});
+    setChecked({});
+    setFinished(false);
+    setSyncStatus('idle');
+    setSyncMessage('');
+    setStartMs(Date.now());
   };
 
-  const handleSubmit = async () => {
-    if (!quiz) return;
+  const handleStart = () => {
+    if (!studentName.trim()) {
+      alert('Vui lòng nhập họ tên học sinh trước khi luyện tập.');
+      return;
+    }
+    resetAndShuffle();
+    setStarted(true);
+  };
+
+  const handleCheckCurrent = () => {
+    const q = questions[currentIndex];
+    if (!q) return;
+    const result = gradeQuestion(q, answers[currentIndex]);
+    setChecked((prev) => ({ ...prev, [currentIndex]: result.isCorrect }));
+  };
+
+  const handleComplete = () => {
+    stopSpeaking();
+    const nextChecked: Record<number, boolean> = { ...checked };
+    questions.forEach((q, idx) => {
+      if (nextChecked[idx] === undefined) {
+        nextChecked[idx] = gradeQuestion(q, answers[idx]).isCorrect;
+      }
+    });
+    setChecked(nextChecked);
+    setFinished(true);
+  };
+
+  const handleSyncToServer = async () => {
+    if (!localQuiz || syncStatus === 'syncing' || syncStatus === 'synced') return;
+    setSyncStatus('syncing');
+    setSyncMessage('');
+
     const summaries: AttemptAnswerSummary[] = questions.map((q, idx) => {
       const graded = gradeQuestion(q, answers[idx]);
       return {
-        questionIndex: idx,
+        questionIndex: q.originalIndex,
         isCorrect: graded.isCorrect,
         userAnswerLabel: JSON.stringify(answers[idx] ?? ''),
         correctAnswerLabel: graded.correctLabel,
       };
     });
 
-    const correct = summaries.filter((s) => s.isCorrect).length;
+    const correctCount = summaries.filter((s) => s.isCorrect).length;
     const total = questions.length;
-    const score10 = calcScore10(correct, total);
+    const score10 = calcScore10(correctCount, total);
     const durationSeconds = Math.max(1, Math.round((Date.now() - startMs) / 1000));
 
-    if (attemptId) {
-      await supabase
-        .from('quiz_attempts')
-        .update({
-          correct_count: correct,
-          total_questions: total,
-          score_10: score10,
-          duration_seconds: durationSeconds,
-          status: 'completed',
-          answers_summary: summaries,
-          submitted_at: new Date().toISOString(),
-        })
-        .eq('id', attemptId);
+    const { error } = await supabase.from('quiz_attempts').insert({
+      quiz_id: localQuiz.id,
+      quiz_title: localQuiz.title,
+      student_name: studentName.trim(),
+      class_name: className.trim(),
+      correct_count: correctCount,
+      total_questions: total,
+      score_10: score10,
+      duration_seconds: durationSeconds,
+      status: 'completed',
+      answers_summary: summaries,
+      submitted_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      setSyncStatus('error');
+      setSyncMessage(`Đồng bộ thất bại: ${error.message}`);
+      return;
     }
 
-    localStorage.removeItem(`draft_quiz_${quiz.id}`);
-    setSubmitted({ correct, total, score10, summaries });
+    setSyncStatus('synced');
+    setSyncMessage('Đã đồng bộ kết quả bài làm lên máy chủ thành công!');
   };
 
-  if (!quiz) return <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Đang tải đề...</main>;
+  if (missingLocal) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+          <h1 className="text-lg font-bold text-amber-900">Chưa có dữ liệu bộ đề trên máy</h1>
+          <p className="mt-2 text-sm text-amber-800">
+            Vui lòng quay lại trang chủ và nhấn nút <strong>Đồng bộ</strong> trước khi bắt đầu luyện tập.
+          </p>
+          <Link
+            href="/"
+            className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"
+          >
+            Về trang chủ
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!localQuiz) {
+    return <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Đang nạp dữ liệu local...</main>;
+  }
 
   if (!started) {
     return (
       <main className="mx-auto max-w-md px-4 py-14">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">{quiz.title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{questions.length} câu hỏi</p>
+          <h1 className="text-xl font-bold text-slate-900">{localQuiz.title}</h1>
+          <p className="mt-1 text-xs text-slate-500">
+            Nạp từ dữ liệu local • {questions.length} câu hỏi (Tự động xáo trộn câu & đáp án)
+          </p>
           <div className="mt-5 space-y-3">
             <input
               type="text"
@@ -179,84 +241,444 @@ export default function QuizAttemptPage() {
               onClick={handleStart}
               className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
-              Vào làm bài
+              Bắt đầu luyện tập
             </button>
+            <Link href="/" className="block text-center text-xs text-slate-500 hover:underline">
+              ← Quay lại trang chủ
+            </Link>
           </div>
         </div>
       </main>
     );
   }
 
+  const totalQuestions = questions.length;
+  const correctTotal = questions.filter((q, idx) => gradeQuestion(q, answers[idx]).isCorrect).length;
+  const activeQ = questions[currentIndex];
+  const activeAnswer = answers[currentIndex];
+  const activeChecked = checked[currentIndex];
+  const activeGraded = activeQ ? gradeQuestion(activeQ, activeAnswer) : null;
+
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-      <div className="flex items-center justify-between">
+    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6">
+      {/* Header gọn */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{quiz.title}</h1>
+          <h1 className="text-lg font-bold text-slate-900">{localQuiz.title}</h1>
           <p className="text-xs text-slate-500">
-            {studentName} {className ? `• ${className}` : ''}
+            {studentName} {className ? `• ${className}` : ''} • Dữ liệu đang chạy offline local
           </p>
         </div>
-        <Link href="/" className="text-sm text-indigo-600 hover:underline">
-          Trang chủ
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={resetAndShuffle}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            ↻ Làm lại bài
+          </button>
+          <Link
+            href="/"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Trang chủ
+          </Link>
+        </div>
       </div>
 
-      {submitted && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-          <div className="text-lg font-bold text-emerald-900">
-            Điểm: {submitted.score10} / 10 ({submitted.correct}/{submitted.total} câu đúng)
+      {/* Thanh Tab Badge từng câu hỏi */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>Chọn nhanh câu hỏi:</span>
+          <div className="flex flex-wrap gap-3">
+            <span>● Xám: Chưa trả lời</span>
+            <span className="text-blue-600">● Xanh dương: Đã trả lời</span>
+            <span className="text-emerald-600">● Xanh lá: Đúng</span>
+            <span className="text-rose-600">✕ Đỏ: Sai</span>
           </div>
-          {submitted.summaries.some((s) => !s.isCorrect) && (
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {questions.map((_, idx) => {
+            const isCurrent = idx === currentIndex && !finished;
+            const checkState = checked[idx];
+            const answered = isAnswered(answers[idx]);
+
+            let badgeClass = 'bg-slate-200 text-slate-700 border-slate-300';
+            if (checkState === true) {
+              badgeClass = 'bg-emerald-500 text-white border-emerald-600';
+            } else if (checkState === false) {
+              badgeClass = 'bg-rose-500 text-white border-rose-600';
+            } else if (answered) {
+              badgeClass = 'bg-blue-500 text-white border-blue-600';
+            }
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  setFinished(false);
+                  setCurrentIndex(idx);
+                }}
+                className={`flex h-9 min-w-[2.4rem] items-center justify-center rounded-lg border px-2 text-xs font-bold transition ${badgeClass} ${
+                  isCurrent ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+                }`}
+              >
+                {idx + 1}
+                {checkState === false && <span className="ml-0.5">✕</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Màn hình Tổng quan sau khi bấm Hoàn thành */}
+      {finished ? (
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="text-center">
+            <h2 className="text-2xl font-bold text-slate-900">Tổng quan bài làm</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Bạn trả lời đúng <strong className="text-emerald-600">{correctTotal}</strong> /{' '}
+              <strong>{totalQuestions}</strong> câu ({calcScore10(correctTotal, totalQuestions)} điểm hệ 10)
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Kết quả chỉ được lưu lên hệ thống khi bạn nhấn nút <strong>Đồng bộ về máy chủ</strong>.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                const wrongIndices = submitted.summaries
-                  .filter((s) => !s.isCorrect)
-                  .map((s) => s.questionIndex);
-                const filtered = wrongIndices.map((i) => questions[i]);
-                setQuiz({ ...quiz, questions: filtered });
-                setAnswers({});
-                setSubmitted(null);
-                setStartMs(Date.now());
-              }}
-              className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white"
+              disabled={syncStatus === 'syncing' || syncStatus === 'synced'}
+              onClick={handleSyncToServer}
+              className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
             >
-              Ôn lại các câu sai
+              {syncStatus === 'syncing'
+                ? 'Đang đồng bộ...'
+                : syncStatus === 'synced'
+                ? '✓ Đã đồng bộ về máy chủ'
+                : '↑ Đồng bộ về máy chủ'}
             </button>
-          )}
-        </div>
-      )}
-
-      <div className="space-y-5">
-        {questions.map((q, idx) => (
-          <div key={idx} className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="mb-3 font-semibold text-slate-900">
-              Câu {idx + 1}: {q.question}
-            </p>
-            <QuestionRenderer
-              question={q}
-              index={idx}
-              value={answers[idx]}
-              onChange={(val) => setAnswers((prev) => ({ ...prev, [idx]: val }))}
-              showAnswer={Boolean(submitted)}
-            />
-            {submitted && q.explanation && (
-              <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                Giải thích: {q.explanation}
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={resetAndShuffle}
+              className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white hover:bg-indigo-500"
+            >
+              ↻ Làm lại bài
+            </button>
           </div>
-        ))}
-      </div>
 
-      {!submitted && (
-        <button
-          type="button"
-          onClick={handleSubmit}
-          className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-500"
-        >
-          Nộp bài ôn tập
-        </button>
+          {syncMessage && (
+            <p
+              className={`text-center text-xs font-semibold ${
+                syncStatus === 'synced' ? 'text-emerald-600' : 'text-rose-600'
+              }`}
+            >
+              {syncMessage}
+            </p>
+          )}
+
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {questions.map((q, idx) => {
+              const g = gradeQuestion(q, answers[idx]);
+              return (
+                <div key={idx} className="flex items-start justify-between gap-3 p-3.5 text-sm">
+                  <div>
+                    <div className="font-semibold text-slate-800">
+                      Câu {idx + 1}: {q.question}
+                    </div>
+                    {!g.isCorrect && (
+                      <div className="mt-1 text-xs text-emerald-700">
+                        Đáp án đúng: {g.correctLabel}
+                      </div>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      g.isCorrect
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-rose-100 text-rose-700'
+                    }`}
+                  >
+                    {g.isCorrect ? '✓ Đúng' : '✕ Sai'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        activeQ && (
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            {/* Nút đọc câu hỏi & đọc đáp án */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <span className="text-sm font-bold text-indigo-700">
+                Câu {currentIndex + 1} / {totalQuestions}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => speakText(formatQuestionSpeech(activeQ, currentIndex + 1))}
+                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                >
+                  🔊 Đọc câu hỏi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => speakText(formatOptionsSpeech(activeQ))}
+                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                >
+                  🔊 Đọc đáp án
+                </button>
+              </div>
+            </div>
+
+            <h2 className="text-lg font-bold text-slate-900">{activeQ.question}</h2>
+
+            {/* Khu vực chọn/nhập đáp án */}
+            {activeQ.type === 'single' && (
+              <div className="space-y-2.5">
+                {(activeQ.options ?? []).map((opt, idx) => {
+                  const picked = activeAnswer === idx;
+                  const isCorrectOpt = activeChecked !== undefined && activeQ.correctIndex === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={activeChecked !== undefined}
+                      onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: idx }))}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition ${
+                        isCorrectOpt
+                          ? 'border-emerald-500 bg-emerald-50 font-semibold text-emerald-900'
+                          : picked
+                          ? activeChecked === false
+                            ? 'border-rose-500 bg-rose-50 font-semibold text-rose-900'
+                            : 'border-blue-600 bg-blue-50 font-semibold text-blue-900'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-bold">
+                        {OPTION_LABELS[idx]}
+                      </span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeQ.type === 'multiple' && (
+              <div className="space-y-2.5">
+                {(activeQ.options ?? []).map((opt, idx) => {
+                  const arr = Array.isArray(activeAnswer) ? (activeAnswer as number[]) : [];
+                  const picked = arr.includes(idx);
+                  const isRight =
+                    activeChecked !== undefined && (activeQ.correctIndices ?? []).includes(idx);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={activeChecked !== undefined}
+                      onClick={() => {
+                        const next = picked ? arr.filter((i) => i !== idx) : [...arr, idx].sort();
+                        setAnswers((p) => ({ ...p, [currentIndex]: next }));
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left text-sm ${
+                        isRight
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                          : picked
+                          ? 'border-blue-600 bg-blue-50 text-blue-900'
+                          : 'border-slate-200'
+                      }`}
+                    >
+                      <input type="checkbox" readOnly checked={picked} className="h-4 w-4" />
+                      <span className="font-bold">{OPTION_LABELS[idx]}.</span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeQ.type === 'true_false' && (
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: 'Đúng', val: true },
+                  { label: 'Sai', val: false },
+                ].map((item) => (
+                  <button
+                    key={String(item.val)}
+                    type="button"
+                    disabled={activeChecked !== undefined}
+                    onClick={() => setAnswers((p) => ({ ...p, [currentIndex]: item.val }))}
+                    className={`rounded-xl border p-4 font-semibold ${
+                      activeChecked !== undefined && activeQ.correctBool === item.val
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                        : activeAnswer === item.val
+                        ? 'border-blue-600 bg-blue-50 text-blue-900'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {activeQ.type === 'matching' && (
+              <div className="space-y-2.5">
+                {(activeQ.pairs ?? []).map((pair, pIdx) => {
+                  const mapVal = (activeAnswer && typeof activeAnswer === 'object'
+                    ? activeAnswer
+                    : {}) as Record<number, string>;
+                  return (
+                    <div key={pIdx} className="grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-2">
+                      <span className="text-sm font-medium">{pair.left}</span>
+                      <select
+                        disabled={activeChecked !== undefined}
+                        value={mapVal[pIdx] ?? ''}
+                        onChange={(e) =>
+                          setAnswers((p) => ({
+                            ...p,
+                            [currentIndex]: { ...mapVal, [pIdx]: e.target.value },
+                          }))
+                        }
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">-- Chọn đáp án --</option>
+                        {(activeQ.shuffledRightOptions ?? []).map((r, rIdx) => (
+                          <option key={rIdx} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeQ.type === 'drag_fill' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {(activeQ.blanks ?? []).map((_, bIdx) => {
+                    const arr = Array.isArray(activeAnswer) ? (activeAnswer as string[]) : [];
+                    return (
+                      <input
+                        key={bIdx}
+                        disabled={activeChecked !== undefined}
+                        value={arr[bIdx] ?? ''}
+                        placeholder={`Ô trống ${bIdx + 1}`}
+                        onChange={(e) => {
+                          const next = [...arr];
+                          next[bIdx] = e.target.value;
+                          setAnswers((p) => ({ ...p, [currentIndex]: next }));
+                        }}
+                        className="min-w-[150px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    );
+                  })}
+                </div>
+                {activeChecked === undefined && (
+                  <div className="flex flex-wrap gap-2">
+                    {(activeQ.shuffledWordPool ?? []).map((word, wIdx) => (
+                      <button
+                        key={`${word}-${wIdx}`}
+                        type="button"
+                        onClick={() => {
+                          const arr = Array.isArray(activeAnswer)
+                            ? [...(activeAnswer as string[])]
+                            : Array((activeQ.blanks ?? []).length).fill('');
+                          const emptyIdx = arr.findIndex((s) => !String(s ?? '').trim());
+                          arr[emptyIdx === -1 ? 0 : emptyIdx] = word;
+                          setAnswers((p) => ({ ...p, [currentIndex]: arr }));
+                        }}
+                        className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700"
+                      >
+                        + {word}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeQ.type === 'essay' && (
+              <input
+                type="text"
+                disabled={activeChecked !== undefined}
+                value={typeof activeAnswer === 'string' ? activeAnswer : ''}
+                onChange={(e) => setAnswers((p) => ({ ...p, [currentIndex]: e.target.value }))}
+                placeholder={activeQ.hint ?? 'Nhập câu trả lời...'}
+                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm"
+              />
+            )}
+
+            {/* Phản hồi sau khi kiểm tra đáp án */}
+            {activeChecked !== undefined && activeGraded && (
+              <div
+                className={`rounded-xl border p-3.5 text-sm font-medium ${
+                  activeChecked
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'
+                }`}
+              >
+                {activeChecked ? '✓ Chính xác!' : `✕ Chưa đúng. Đáp án đúng: ${activeGraded.correctLabel}`}
+                {activeQ.explanation && (
+                  <p className="mt-1 text-xs text-slate-600">Giải thích: {activeQ.explanation}</p>
+                )}
+              </div>
+            )}
+
+            {/* Điều hướng & Kiểm tra / Hoàn thành */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={currentIndex === 0}
+                  onClick={() => {
+                    stopSpeaking();
+                    setCurrentIndex((i) => Math.max(0, i - 1));
+                  }}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
+                >
+                  ← Câu trước
+                </button>
+                <button
+                  type="button"
+                  disabled={currentIndex === totalQuestions - 1}
+                  onClick={() => {
+                    stopSpeaking();
+                    setCurrentIndex((i) => Math.min(totalQuestions - 1, i + 1));
+                  }}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"
+                >
+                  Câu tiếp →
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                {activeChecked === undefined && (
+                  <button
+                    type="button"
+                    onClick={handleCheckCurrent}
+                    className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                  >
+                    Kiểm tra đáp án
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleComplete}
+                  className="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  Hoàn thành
+                </button>
+              </div>
+            </div>
+          </section>
+        )
       )}
     </main>
   );
