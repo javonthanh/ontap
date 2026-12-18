@@ -19,6 +19,14 @@ import {
 } from '@/lib/speech';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
+const PROFILE_STORAGE_KEY = 'study_app_student_profile_v1';
+
+interface SavedStudentProfile {
+  studentName: string;
+  studentCode: string;
+  schoolName: string;
+  className: string;
+}
 
 function gradeQuestion(
   q: ShuffledQuizQuestion,
@@ -26,7 +34,10 @@ function gradeQuestion(
 ): { isCorrect: boolean; correctLabel: string } {
   if (q.type === 'single') {
     const idx = q.correctIndex ?? 0;
-    return { isCorrect: answer === idx, correctLabel: `${OPTION_LABELS[idx]}. ${q.options?.[idx] ?? ''}` };
+    return {
+      isCorrect: answer === idx,
+      correctLabel: `${OPTION_LABELS[idx]}. ${q.options?.[idx] ?? ''}`,
+    };
   }
   if (q.type === 'multiple') {
     const expected = [...(q.correctIndices ?? [])].sort().join(',');
@@ -39,13 +50,19 @@ function gradeQuestion(
     };
   }
   if (q.type === 'true_false') {
-    return { isCorrect: answer === q.correctBool, correctLabel: q.correctBool ? 'Đúng' : 'Sai' };
+    return {
+      isCorrect: answer === q.correctBool,
+      correctLabel: q.correctBool ? 'Đúng' : 'Sai',
+    };
   }
   if (q.type === 'matching') {
     const pairs = q.pairs ?? [];
     const mapVal = (answer && typeof answer === 'object' ? answer : {}) as Record<number, string>;
     const ok = pairs.every((p, idx) => (mapVal[idx] ?? '').trim() === p.right.trim());
-    return { isCorrect: ok, correctLabel: pairs.map((p) => `${p.left} → ${p.right}`).join(' | ') };
+    return {
+      isCorrect: ok,
+      correctLabel: pairs.map((p) => `${p.left} → ${p.right}`).join(' | '),
+    };
   }
   if (q.type === 'drag_fill') {
     const blanks = q.blanks ?? [];
@@ -69,7 +86,9 @@ function isAnswered(val: unknown): boolean {
   if (typeof val === 'number') return true;
   if (typeof val === 'string') return val.trim().length > 0;
   if (Array.isArray(val)) return val.some((item) => String(item ?? '').trim() !== '');
-  if (typeof val === 'object') return Object.values(val).some((v) => String(v ?? '').trim() !== '');
+  if (typeof val === 'object') {
+    return Object.values(val).some((v) => String(v ?? '').trim() !== '');
+  }
   return false;
 }
 
@@ -79,14 +98,17 @@ export default function QuizPracticePage() {
   const [missingLocal, setMissingLocal] = useState(false);
 
   const [studentName, setStudentName] = useState('');
+  const [studentCode, setStudentCode] = useState('');
+  const [schoolName, setSchoolName] = useState('');
   const [className, setClassName] = useState('');
+  const [rememberProfile, setRememberProfile] = useState(true);
+
   const [started, setStarted] = useState(false);
   const [startMs, setStartMs] = useState(0);
 
   const [questions, setQuestions] = useState<ShuffledQuizQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, unknown>>({});
-  /** checked[idx] = true (đúng) | false (sai) | undefined (chưa kiểm tra) */
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [finished, setFinished] = useState(false);
 
@@ -95,13 +117,29 @@ export default function QuizPracticePage() {
 
   useEffect(() => {
     if (!id) return;
+
+    try {
+      const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        const parsed = JSON.parse(savedProfile) as Partial<SavedStudentProfile>;
+        if (parsed.studentName) setStudentName(parsed.studentName);
+        if (parsed.studentCode) setStudentCode(parsed.studentCode);
+        if (parsed.schoolName) setSchoolName(parsed.schoolName);
+        if (parsed.className) setClassName(parsed.className);
+      }
+    } catch {
+      // Bỏ qua lỗi đọc hồ sơ cũ
+    }
+
     const found = getLocalQuizById(id);
     if (!found) {
       setMissingLocal(true);
       return;
     }
+
     setLocalQuiz(found);
     setQuestions(buildShuffledQuestions(found.questions ?? []));
+
     return () => stopSpeaking();
   }, [id]);
 
@@ -120,9 +158,32 @@ export default function QuizPracticePage() {
 
   const handleStart = () => {
     if (!studentName.trim()) {
-      alert('Vui lòng nhập họ tên học sinh trước khi luyện tập.');
+      alert('Vui lòng nhập họ và tên học sinh trước khi luyện tập.');
       return;
     }
+
+    const normalizedCode = studentCode.trim().toUpperCase();
+    const normalizedSchool = schoolName.trim();
+    const normalizedClass = className.trim();
+    const normalizedName = studentName.trim();
+
+    setStudentName(normalizedName);
+    setStudentCode(normalizedCode);
+    setSchoolName(normalizedSchool);
+    setClassName(normalizedClass);
+
+    if (rememberProfile) {
+      const profile: SavedStudentProfile = {
+        studentName: normalizedName,
+        studentCode: normalizedCode,
+        schoolName: normalizedSchool,
+        className: normalizedClass,
+      };
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } else {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+    }
+
     resetAndShuffle();
     setStarted(true);
   };
@@ -170,6 +231,8 @@ export default function QuizPracticePage() {
       quiz_id: localQuiz.id,
       quiz_title: localQuiz.title,
       student_name: studentName.trim(),
+      student_code: studentCode.trim().toUpperCase(),
+      school_name: schoolName.trim(),
       class_name: className.trim(),
       correct_count: correctCount,
       total_questions: total,
@@ -210,39 +273,93 @@ export default function QuizPracticePage() {
   }
 
   if (!localQuiz) {
-    return <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">Đang nạp dữ liệu local...</main>;
+    return (
+      <main className="mx-auto max-w-3xl p-8 text-sm text-slate-500">
+        Đang nạp dữ liệu local...
+      </main>
+    );
   }
 
   if (!started) {
     return (
-      <main className="mx-auto max-w-md px-4 py-14">
+      <main className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">{localQuiz.title}</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Nạp từ dữ liệu local • {questions.length} câu hỏi (Tự động xáo trộn câu & đáp án)
+            Nạp từ dữ liệu local • {questions.length} câu hỏi (Tự động xáo trộn câu &amp; đáp án)
           </p>
+
           <div className="mt-5 space-y-3">
-            <input
-              type="text"
-              placeholder="Họ và tên học sinh *"
-              value={studentName}
-              onChange={(e) => setStudentName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="Lớp (ví dụ: 3A1)"
-              value={className}
-              onChange={(e) => setClassName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
-            />
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Họ và tên học sinh *
+              </label>
+              <input
+                type="text"
+                placeholder="Ví dụ: Nguyễn Văn An"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Mã cá nhân (do GV cấp)
+              </label>
+              <input
+                type="text"
+                placeholder="Ví dụ: HS001 (nếu có)"
+                value={studentCode}
+                onChange={(e) => setStudentCode(e.target.value.toUpperCase())}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm uppercase"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Tên trường đang học
+              </label>
+              <input
+                type="text"
+                placeholder="Ví dụ: TH Lê Văn Tám"
+                value={schoolName}
+                onChange={(e) => setSchoolName(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Lớp
+              </label>
+              <input
+                type="text"
+                placeholder="Ví dụ: 3A1"
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 pt-1 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={rememberProfile}
+                onChange={(e) => setRememberProfile(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Nhớ thông tin này trên trình duyệt cho lần ôn tiếp theo</span>
+            </label>
+
             <button
               type="button"
               onClick={handleStart}
-              className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="mt-2 w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
               Bắt đầu luyện tập
             </button>
+
             <Link href="/" className="block text-center text-xs text-slate-500 hover:underline">
               ← Quay lại trang chủ
             </Link>
@@ -266,7 +383,10 @@ export default function QuizPracticePage() {
         <div>
           <h1 className="text-lg font-bold text-slate-900">{localQuiz.title}</h1>
           <p className="text-xs text-slate-500">
-            {studentName} {className ? `• ${className}` : ''} • Dữ liệu đang chạy offline local
+            {studentName}
+            {studentCode ? ` • Mã: ${studentCode}` : ''}
+            {className ? ` • Lớp ${className}` : ''}
+            {schoolName ? ` • ${schoolName}` : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -341,6 +461,12 @@ export default function QuizPracticePage() {
             <p className="mt-1 text-sm text-slate-600">
               Bạn trả lời đúng <strong className="text-emerald-600">{correctTotal}</strong> /{' '}
               <strong>{totalQuestions}</strong> câu ({calcScore10(correctTotal, totalQuestions)} điểm hệ 10)
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {studentName}
+              {studentCode ? ` (${studentCode})` : ''}
+              {className ? ` • Lớp ${className}` : ''}
+              {schoolName ? ` • ${schoolName}` : ''}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Kết quả chỉ được lưu lên hệ thống khi bạn nhấn nút <strong>Đồng bộ về máy chủ</strong>.
@@ -533,7 +659,10 @@ export default function QuizPracticePage() {
                     ? activeAnswer
                     : {}) as Record<number, string>;
                   return (
-                    <div key={pIdx} className="grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-2">
+                    <div
+                      key={pIdx}
+                      className="grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-2"
+                    >
                       <span className="text-sm font-medium">{pair.left}</span>
                       <select
                         disabled={activeChecked !== undefined}
@@ -624,7 +753,9 @@ export default function QuizPracticePage() {
                     : 'border-rose-200 bg-rose-50 text-rose-800'
                 }`}
               >
-                {activeChecked ? '✓ Chính xác!' : `✕ Chưa đúng. Đáp án đúng: ${activeGraded.correctLabel}`}
+                {activeChecked
+                  ? '✓ Chính xác!'
+                  : `✕ Chưa đúng. Đáp án đúng: ${activeGraded.correctLabel}`}
                 {activeQ.explanation && (
                   <p className="mt-1 text-xs text-slate-600">Giải thích: {activeQ.explanation}</p>
                 )}

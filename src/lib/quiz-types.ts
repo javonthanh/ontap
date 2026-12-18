@@ -51,6 +51,8 @@ export interface QuizAttempt {
   quiz_id: string;
   quiz_title: string;
   student_name: string;
+  student_code?: string; // Mã cá nhân do GV cấp
+  school_name?: string; // Tên trường đang học
   class_name: string;
   correct_count: number;
   total_questions: number;

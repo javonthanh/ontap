@@ -73,3 +73,18 @@ export function buildScoreDistribution(attempts: QuizAttempt[]): ScoreBucket[] {
     };
   });
 }
+
+export function getStudentIdentityKey(
+  item: Pick<
+    QuizAttempt,
+    "student_code" | "school_name" | "class_name" | "student_name"
+  >
+): string {
+  const code = (item.student_code ?? "").trim().toLowerCase();
+  if (code) return `code:${code}`;
+  return [
+    (item.school_name ?? "").trim().toLowerCase(),
+    (item.class_name ?? "").trim().toLowerCase(),
+    (item.student_name ?? "").trim().toLowerCase(),
+  ].join("__");
+}
