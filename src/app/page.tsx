@@ -3,251 +3,381 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { QuizAttempt, QuizRecord } from '@/lib/quiz-types';
-import { getLocalQuizzesMap, saveQuizToLocal } from '@/lib/local-quiz-storage';
+import { QuizRecord } from '@/lib/quiz-types';
+import {
+  getAllLocalQuizzes,
+  saveLocalQuiz,
+  deleteLocalQuizById,
+} from '@/lib/local-quiz-storage';
 
-interface TopStudentEntry {
-  key: string;
-  student_name: string;
-  class_name: string;
-  best_correct: number;
-  total_questions: number;
-}
+const THEME_STORAGE_KEY = 'study_app_theme_mode_v1';
+type ThemeMode = 'day' | 'night';
 
-export default function StudentHomePage() {
-  const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
-  const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
-  const [localMap, setLocalMap] = useState<Record<string, QuizRecord & { syncedAt: string }>>({});
-  const [syncingId, setSyncingId] = useState<string | null>(null);
+export default function HomePage() {
+  const [themeMode, setThemeMode] = useState<ThemeMode>('day');
+  const isNight = themeMode === 'night';
+
+  const [localQuizzes, setLocalQuizzes] = useState<QuizRecord[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const [syncingCloud, setSyncingCloud] = useState(false);
+  const [cloudIds, setCloudIds] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   useEffect(() => {
-    setLocalMap(getLocalQuizzesMap());
-    (async () => {
-      const [{ data: qData }, { data: aData }] = await Promise.all([
-        supabase
-          .from('quizzes')
-          .select('*')
-          .eq('is_published', true)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('quiz_attempts')
-          .select('id,quiz_id,quiz_title,student_name,class_name,correct_count,total_questions,status')
-          .eq('status', 'completed'),
-      ]);
-      setQuizzes((qData as QuizRecord[]) ?? []);
-      setAttempts((aData as QuizAttempt[]) ?? []);
-      setLoading(false);
-    })();
+    try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === 'night' || savedTheme === 'day') {
+        setThemeMode(savedTheme);
+      }
+    } catch {
+      // Bỏ qua lỗi localStorage
+    }
+
+    const items = getAllLocalQuizzes();
+    setLocalQuizzes(items);
+    setLoading(false);
+    void fetchCloudIndex();
   }, []);
 
-  const handleSyncQuiz = (quiz: QuizRecord) => {
-    setSyncingId(quiz.id);
-    saveQuizToLocal(quiz);
-    setLocalMap(getLocalQuizzesMap());
-    setTimeout(() => setSyncingId(null), 250);
+  const toggleTheme = () => {
+    setThemeMode((prev) => {
+      const next: ThemeMode = prev === 'day' ? 'night' : 'day';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Bỏ qua lỗi localStorage
+      }
+      return next;
+    });
   };
 
-  // Số học sinh duy nhất đã tham gia theo từng bộ đề
-  const participantsByQuiz = useMemo(() => {
-    const map: Record<string, Set<string>> = {};
-    for (const a of attempts) {
-      if (!a.quiz_id) continue;
-      if (!map[a.quiz_id]) map[a.quiz_id] = new Set();
-      const studentKey = `${(a.class_name || '').trim().toLowerCase()}__${(a.student_name || '').trim().toLowerCase()}`;
-      map[a.quiz_id].add(studentKey);
+  const fetchCloudIndex = async () => {
+    const { data, error } = await supabase.from('quizzes').select('id');
+    if (!error && Array.isArray(data)) {
+      setCloudIds(new Set(data.map((r) => String(r.id))));
     }
-    return map;
-  }, [attempts]);
+  };
 
-  // Top 20 học sinh trả lời nhiều câu đúng nhất, nhóm theo bộ đề
-  const top20GroupedByQuiz = useMemo(() => {
-    const quizStudentBest: Record<string, Record<string, TopStudentEntry>> = {};
-    const quizTitles: Record<string, string> = {};
+  const handlePullCloudQuizzes = async () => {
+    setSyncingCloud(true);
+    setToast(null);
+    const { data, error } = await supabase
+      .from('quizzes')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-    for (const a of attempts) {
-      if (!a.quiz_id) continue;
-      quizTitles[a.quiz_id] = a.quiz_title || 'Bộ đề';
-      if (!quizStudentBest[a.quiz_id]) quizStudentBest[a.quiz_id] = {};
-      const key = `${(a.class_name || '').trim().toLowerCase()}__${(a.student_name || '').trim().toLowerCase()}`;
-      const prev = quizStudentBest[a.quiz_id][key];
-      if (!prev || a.correct_count > prev.best_correct) {
-        quizStudentBest[a.quiz_id][key] = {
-          key,
-          student_name: a.student_name,
-          class_name: a.class_name || '',
-          best_correct: a.correct_count,
-          total_questions: a.total_questions,
-        };
-      }
+    if (error) {
+      setSyncingCloud(false);
+      setToast({ type: 'err', text: `Không tải được bộ đề: ${error.message}` });
+      return;
     }
 
-    return Object.entries(quizStudentBest).map(([quizId, studentMap]) => ({
-      quizId,
-      quizTitle: quizTitles[quizId],
-      students: Object.values(studentMap)
-        .sort((a, b) => b.best_correct - a.best_correct)
-        .slice(0, 20),
-    }));
-  }, [attempts]);
+    const records = (data ?? []) as QuizRecord[];
+    records.forEach((rec) => saveLocalQuiz(rec));
+    const refreshed = getAllLocalQuizzes();
+    setLocalQuizzes(refreshed);
+    setCloudIds(new Set(records.map((r) => r.id)));
+    setSyncingCloud(false);
+    setToast({
+      type: 'ok',
+      text: `Đã cập nhật ${records.length} bộ đề từ máy chủ về thiết bị.`,
+    });
+  };
+
+  const handleDeleteLocal = (quizId: string, title: string) => {
+    if (!confirm(`Xóa bộ đề "${title}" khỏi thiết bị này?`)) return;
+    deleteLocalQuizById(quizId);
+    setLocalQuizzes(getAllLocalQuizzes());
+    setToast({ type: 'ok', text: `Đã xóa "${title}" khỏi bộ nhớ cục bộ.` });
+  };
+
+  const filteredQuizzes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return localQuizzes;
+    return localQuizzes.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        (item.subject ?? '').toLowerCase().includes(q) ||
+        (item.grade ?? '').toLowerCase().includes(q)
+    );
+  }, [localQuizzes, search]);
+
+  const totalQuestions = useMemo(
+    () => localQuizzes.reduce((acc, item) => acc + (item.questions?.length ?? 0), 0),
+    [localQuizzes]
+  );
+
+  const shellClass = isNight
+    ? 'min-h-screen bg-[#0B132B] text-slate-50'
+    : 'min-h-screen bg-[#FFFBEB] text-slate-900';
+
+  const panelClass = isNight
+    ? 'rounded-2xl border border-indigo-400/35 bg-[#132043] shadow-lg'
+    : 'rounded-2xl border-2 border-sky-200 bg-white shadow-sm';
+
+  const subtleBtn = isNight
+    ? 'rounded-xl border border-indigo-400/40 bg-[#1C2E5C] px-3.5 py-2 text-xs font-bold text-slate-100 hover:bg-[#253B73] transition'
+    : 'rounded-xl border-2 border-sky-200 bg-white px-3.5 py-2 text-xs font-bold text-sky-950 hover:bg-sky-50 transition';
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Ôn Tập Kiểm Tra</h1>
-          <p className="text-sm text-slate-600">
-            Nhấn <strong>Đồng bộ</strong> để tải bộ câu hỏi về trình duyệt, sau đó bấm <strong>Bắt đầu luyện tập</strong>.
-          </p>
-        </div>
-        <Link
-          href="/admin"
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Quản trị / Thống kê
-        </Link>
-      </div>
+    <div className={shellClass}>
+      {/* Top Bar */}
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur ${
+          isNight
+            ? 'border-indigo-400/30 bg-[#0B132B]/90'
+            : 'border-amber-200/90 bg-[#FFFBEB]/90'
+        }`}
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-lg font-black text-white shadow-sm">
+              🎓
+            </div>
+            <div>
+              <p className="text-sm font-black tracking-tight sm:text-base">
+                StudyHub Tiểu học
+              </p>
+              <p className={`text-[11px] ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Luyện tập tương tác • Đọc & tô màu từ • Đồng bộ đám mây
+              </p>
+            </div>
+          </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-8">
-        {/* CỘT TRÁI 6/8: DANH MỤC BỘ CÂU HỎI */}
-        <section className="lg:col-span-6">
-          <h2 className="mb-4 text-lg font-bold text-slate-800">
-            Danh mục bộ câu hỏi ({quizzes.length})
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePullCloudQuizzes}
+              disabled={syncingCloud}
+              className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-sm hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {syncingCloud ? '⏳ Đang tải đề...' : '↓ Tải đề mới'}
+            </button>
+            <Link href="/admin" className={subtleBtn}>
+              🛠 Quản lý đề
+            </Link>
+            <Link href="/results" className={subtleBtn}>
+              📊 Bảng điểm
+            </Link>
+            <button type="button" onClick={toggleTheme} className={subtleBtn}>
+              {isNight ? '☀️ Ban ngày' : '🌙 Ban đêm'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
+        {/* Hero Banner */}
+        <section
+          className={`relative overflow-hidden rounded-3xl border p-6 sm:p-8 ${
+            isNight
+              ? 'border-indigo-400/35 bg-gradient-to-br from-[#162754] via-[#132043] to-[#0E1730]'
+              : 'border-sky-200 bg-gradient-to-br from-sky-50 via-white to-amber-50'
+          }`}
+        >
+          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-2xl space-y-2.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                  isNight
+                    ? 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/40'
+                    : 'bg-sky-100 text-sky-900 ring-1 ring-sky-300'
+                }`}
+              >
+                ✨ Sẵn sàng cho mọi tiết ôn tập
+              </span>
+              <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
+                Học vui, nhớ lâu với bộ đề tương tác
+              </h1>
+              <p className={`text-sm sm:text-base ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Hỗ trợ kéo thả ghép nối, điền khuyết thông minh, giọng đọc đổi màu theo từng từ,
+                tùy chỉnh cỡ chữ và chế độ ban đêm dịu mắt.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 sm:min-w-[330px]">
+              <div className={panelClass + ' p-3.5 text-center'}>
+                <div className="text-xl font-black text-sky-500">{localQuizzes.length}</div>
+                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Bộ đề</div>
+              </div>
+              <div className={panelClass + ' p-3.5 text-center'}>
+                <div className="text-xl font-black text-amber-400">{totalQuestions}</div>
+                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Câu hỏi</div>
+              </div>
+              <div className={panelClass + ' p-3.5 text-center'}>
+                <div className="text-xl font-black text-emerald-500">{cloudIds.size}</div>
+                <div className="mt-0.5 text-[11px] font-semibold opacity-80">Trên mây</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {toast && (
+          <div
+            className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-sm font-bold ${
+              toast.type === 'ok'
+                ? isNight
+                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                  : 'border-emerald-400 bg-emerald-50 text-emerald-900'
+                : isNight
+                ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                : 'border-rose-400 bg-rose-50 text-rose-900'
+            }`}
+          >
+            <span>{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-4 rounded-lg px-2 py-0.5 text-xs hover:bg-black/10"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Tìm kiếm & tiêu đề danh sách */}
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-extrabold sm:text-xl">Danh sách bộ đề</h2>
+              <p className={`text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Chọn một bộ đề để bắt đầu làm bài ngay trên thiết bị.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:w-80">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm theo tên đề, môn học, khối lớp..."
+                className={`w-full rounded-xl border-2 px-4 py-2.5 text-sm focus:outline-none ${
+                  isNight
+                    ? 'border-indigo-400/40 bg-[#132043] text-slate-50 placeholder:text-slate-400 focus:border-amber-400'
+                    : 'border-sky-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
+                }`}
+              />
+            </div>
+          </div>
 
           {loading ? (
-            <p className="text-sm text-slate-500">Đang tải danh sách bộ đề...</p>
-          ) : quizzes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              Chưa có bộ đề nào được mở.
+            <div className={panelClass + ' p-10 text-center text-sm font-semibold opacity-75'}>
+              Đang tải danh sách bộ đề...
+            </div>
+          ) : filteredQuizzes.length === 0 ? (
+            <div className={panelClass + ' space-y-3 p-10 text-center'}>
+              <div className="text-3xl">📚</div>
+              <h3 className="text-base font-extrabold">
+                {search ? 'Không tìm thấy bộ đề phù hợp' : 'Chưa có bộ đề nào trên thiết bị'}
+              </h3>
+              <p className={`mx-auto max-w-md text-xs ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                Bạn có thể bấm <strong>Tải đề mới</strong> để đồng bộ từ máy chủ hoặc vào{' '}
+                <strong>Quản lý đề</strong> để tạo bộ đề đầu tiên.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handlePullCloudQuizzes}
+                  className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                >
+                  ↓ Tải đề mới
+                </button>
+                <Link href="/admin" className={subtleBtn}>
+                  + Tạo bộ đề
+                </Link>
+              </div>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {quizzes.map((q) => {
-                const isSynced = Boolean(localMap[q.id]);
-                const syncedTime = localMap[q.id]?.syncedAt
-                  ? new Date(localMap[q.id].syncedAt).toLocaleString('vi-VN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      day: '2-digit',
-                      month: '2-digit',
-                    })
-                  : '';
-                const participantCount = participantsByQuiz[q.id]?.size ?? 0;
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredQuizzes.map((quiz) => {
+                const qCount = quiz.questions?.length ?? 0;
+                const onCloud = cloudIds.has(quiz.id);
 
                 return (
-                  <div
-                    key={q.id}
-                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                  <article
+                    key={quiz.id}
+                    className={
+                      panelClass +
+                      ' group flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-sky-400'
+                    }
                   >
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">
-                          {q.questions?.length ?? 0} câu
-                        </span>
-                        <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
-                          {participantCount} học sinh tham gia
-                        </span>
-                        {q.class_target && (
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                            {q.class_target}
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          <span
+                            className={`rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold ${
+                              isNight
+                                ? 'bg-sky-500/25 text-sky-200'
+                                : 'bg-sky-100 text-sky-900'
+                            }`}
+                          >
+                            {qCount} câu
                           </span>
-                        )}
+                          {quiz.grade && (
+                            <span
+                              className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
+                                isNight
+                                  ? 'bg-amber-400/20 text-amber-300'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {quiz.grade}
+                            </span>
+                          )}
+                        </div>
+
+                        <span
+                          title={onCloud ? 'Đã có trên máy chủ' : 'Chỉ lưu trên máy'}
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            onCloud
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : 'bg-slate-500/20 text-slate-400'
+                          }`}
+                        >
+                          {onCloud ? '☁️ Cloud' : '💾 Máy'}
+                        </span>
                       </div>
 
-                      <h3 className="text-base font-bold text-slate-900">{q.title}</h3>
-                      {q.description && (
-                        <p className="mt-1 line-clamp-2 text-xs text-slate-600">{q.description}</p>
-                      )}
-                      {isSynced && (
-                        <p className="mt-2 text-[11px] font-medium text-emerald-600">
-                          ✓ Đã lưu local lúc {syncedTime}
+                      <h3 className="line-clamp-2 text-base font-extrabold leading-snug">
+                        {quiz.title}
+                      </h3>
+
+                      {quiz.subject && (
+                        <p className={`text-xs font-medium ${isNight ? 'text-slate-300' : 'text-slate-600'}`}>
+                          Môn: {quiz.subject}
                         </p>
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                    <div className="mt-5 flex items-center gap-2 border-t border-indigo-400/15 pt-4">
+                      <Link
+                        href={`/quiz/${quiz.id}`}
+                        className="flex-1 rounded-xl bg-sky-600 px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-sm hover:bg-sky-500"
+                      >
+                        ▶ Bắt đầu luyện tập
+                      </Link>
                       <button
                         type="button"
-                        onClick={() => handleSyncQuiz(q)}
-                        className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        onClick={() => handleDeleteLocal(quiz.id, quiz.title)}
+                        aria-label={`Xóa ${quiz.title}`}
+                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                          isNight
+                            ? 'border-rose-400/40 text-rose-300 hover:bg-rose-500/20'
+                            : 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                        }`}
                       >
-                        {syncingId === q.id
-                          ? 'Đang đồng bộ...'
-                          : isSynced
-                          ? '↻ Đồng bộ lại'
-                          : '↓ Đồng bộ'}
+                        🗑
                       </button>
-
-                      {isSynced ? (
-                        <Link
-                          href={`/quiz/${q.id}`}
-                          className="flex-1 rounded-lg bg-indigo-600 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-indigo-500"
-                        >
-                          Bắt đầu luyện tập
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          className="flex-1 cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-center text-xs font-semibold text-slate-500"
-                          title="Hãy nhấn Đồng bộ để tải đề về máy trước"
-                        >
-                          Cần đồng bộ trước
-                        </button>
-                      )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
         </section>
-
-        {/* CỘT PHẢI 2/8: TOP 20 HỌC SINH TRẢ LỜI ĐÚNG NHẤT NHÓM THEO BỘ ĐỀ */}
-        <aside className="lg:col-span-2">
-          <div className="sticky top-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold text-slate-900">
-              🏆 Top 20 trả lời đúng nhất
-            </h2>
-
-            {top20GroupedByQuiz.length === 0 ? (
-              <p className="text-xs text-slate-500">Chưa có dữ liệu học sinh nộp bài.</p>
-            ) : (
-              <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
-                {top20GroupedByQuiz.map((group) => (
-                  <div key={group.quizId} className="space-y-1.5">
-                    <div className="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-800">
-                      {group.quizTitle}
-                    </div>
-                    <ul className="divide-y divide-slate-100">
-                      {group.students.map((st, idx) => (
-                        <li
-                          key={st.key}
-                          className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                        >
-                          <div className="min-w-0 flex-1 truncate">
-                            <span className="mr-1.5 font-bold text-indigo-600">#{idx + 1}</span>
-                            <span className="font-medium text-slate-800">{st.student_name}</span>
-                            {st.class_name && (
-                              <span className="ml-1 text-[10px] text-slate-400">
-                                ({st.class_name})
-                              </span>
-                            )}
-                          </div>
-                          <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">
-                            {st.best_correct}/{st.total_questions}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
